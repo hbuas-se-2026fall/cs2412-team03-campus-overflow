@@ -19,6 +19,9 @@ public record PageResult<T>(List<T> items, long total, int page, int size) {
     }
 
     public long totalPages() {
-        return size == 0 ? 0 : (total + size - 1) / size;
+        if (size == 0 || total <= 0) {
+            return 0;
+        }
+        return 1 + (total - 1) / size;
     }
 }
