@@ -61,19 +61,14 @@ class PageRequestTest {
     }
 
     @Test
-    @DisplayName("page 极大时 offset 溢出为负数——这是一个真实缺陷")
-    void offsetOverflowsOnHugePage() {
-        // 已知问题（本测试用断言把它固定下来，便于日后修复时发现）：
-        // (page - 1) * size 用的是 int 运算，page = Integer.MAX_VALUE 时溢出成负数，
-        // 拼进 SQL 会得到 OFFSET -20 这样的非法值。
-        //
-        // 当前实现的夹取只处理了下界，没有处理上界。
-        // 修复建议：在紧凑构造器里把 page 上限夹到 Integer.MAX_VALUE / MAX_SIZE，
-        // 或者 offset() 返回 long。
+    @DisplayName("page 极大时 offset 使用 long 计算，不发生 int 溢出")
+    void offsetDoesNotOverflowOnHugePage() {
+        // 之前 (page - 1) * size 全程用 int，Integer.MAX_VALUE 页会溢出为负数，
+        // 把非法 OFFSET 传给数据库。先提升到 long 再乘，保持准确的正数偏移。
         PageRequest huge = new PageRequest(Integer.MAX_VALUE, 50);
 
-        assertThat(huge.offset()).isNegative();   // 现状：溢出
-        // 一旦有人修好这个缺陷，下面这行会失败，提醒把断言反过来。
+        assertThat(huge.offset()).isEqualTo(107_374_182_300L);
+        assertThat(huge.offset()).isPositive();
     }
 
     @Test
@@ -170,8 +165,11 @@ class PageResultTest {
     }
 
     @Test
-    @DisplayName("total 很大时不会溢出")
+    @DisplayName("total 很大时不会溢出，包括 Long.MAX_VALUE")
     void totalPagesWithLargeTotal() {
         assertThat(new PageResult<>(List.of(), 1_000_000, 1, 50).totalPages()).isEqualTo(20_000);
+        // 旧式 (total + size - 1) / size 在这里加法溢出为负数。
+        assertThat(new PageResult<>(List.of(), Long.MAX_VALUE, 1, 50).totalPages())
+                .isEqualTo(184_467_440_737_095_517L);
     }
 }
