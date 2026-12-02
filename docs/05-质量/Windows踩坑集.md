@@ -69,3 +69,34 @@
 - **根因**：托盘类应用启动后主动隐藏主窗口，只留系统托盘图标。
 - **做法**：用 `EnumWindows` 按 PID 枚举**包括隐藏窗口**（`IsWindowVisible = false` 也能拿到），
   再用托盘图标唤出；不要直接杀进程重启（会起第二个实例）。
+
+## 11. `HTTP_PROXY` 指向已停掉的本地端口，`git clone` 报 `Failed to connect to 127.0.0.1:12450`
+
+- **现象**：代理软件关掉之后，`git clone` / `git fetch` 报
+  `fatal: unable to access '...': Failed to connect to 127.0.0.1 port 12450 after 2045 ms: Could not connect to server`；
+  或者能连上但下载到一半断掉，报 `early EOF`、`error: 13387 bytes of body are still expected`
+  `fetch-pack: unexpected disconnect while reading sideband packet`。
+- **根因**：代理软件退出时没有清掉**用户级环境变量** `HTTP_PROXY` / `HTTPS_PROXY`（值仍是 `http://127.0.0.1:12450`）。
+  `git` 读环境变量优先于自身配置，于是所有 HTTPS 请求都被送去一个没人监听的端口；
+  半途断开的那些是隧道已被复位、但 `git` 还在读包体。
+  用 `netsh winhttp show proxy` 查是 `Direct access` 也别急着排除——那是 WinHTTP 的配置，和 git 读的环境变量是两套。
+- **做法**：先确认端口确实没人监听，再按需二选一。
+
+```powershell
+# 1) 确认：看用户级变量与端口监听
+[Environment]::GetEnvironmentVariable('HTTP_PROXY','User')
+Test-NetConnection 127.0.0.1 -Port 12450 -InformationLevel Quiet   # False = 没人监听
+
+# 2) 永久修：清掉失效变量（重开终端生效）
+[Environment]::SetEnvironmentVariable('HTTP_PROXY',  $null, 'User')
+[Environment]::SetEnvironmentVariable('HTTPS_PROXY', $null, 'User')
+[Environment]::SetEnvironmentVariable('ALL_PROXY',   $null, 'User')
+
+# 3) 临时绕过：只对这一次命令生效，不动系统设置
+$env:HTTP_PROXY=''; $env:HTTPS_PROXY=''
+git -c http.proxy= -c https.proxy= clone <url>
+```
+
+  注意 `-c http.proxy=` 后面**必须留空值**才表示「不用代理」；写 `-c http.proxy` 不带等号是语法错误。
+  另外网络本身抖动时，`--depth 1` + `--filter=blob:none` 的浅克隆比全量克隆更容易一次成功。
+
