@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.event.EventListener;
@@ -23,6 +24,7 @@ public class LeaderboardService {
     static final String CONSUMER = "leaderboard";
 
     private static final int MAX_LIMIT = 100;
+    private static final int ACCOUNT_BATCH_SIZE = 500;
     private static final String UNKNOWN_USER = "未知用户";
 
     private final LeaderboardStore store;
@@ -56,29 +58,31 @@ public class LeaderboardService {
     }
 
     /**
-     * 排行榜前 N 名。{@code ALL} 走账户表，其余周期走 Redis ZSET；
-     * 只展示正分（负分来自被踩，出现在榜单上既没意义也会把名次算乱），
-     * 名次在过滤之后重排，保证「第 1 名」一定是可见的第一条。
+     * 周/月/学期榜返回前 N 名；{@code ALL} 返回全部活跃用户并将缺省声誉补为 0 分。
+     * 负分不展示，名次在过滤之后重排，保证「第 1 名」一定是可见的第一条。
      */
     @Transactional(readOnly = true)
     public List<LeaderboardEntryView> top(LeaderboardPeriod period, int limit) {
         if (limit <= 0) {
             return List.of();
         }
-        int size = Math.min(limit, MAX_LIMIT);
+        int size = period == LeaderboardPeriod.ALL ? Integer.MAX_VALUE : Math.min(limit, MAX_LIMIT);
+        List<UserSummary> activeUsers = period == LeaderboardPeriod.ALL ? identity.findActiveUsers() : List.of();
         List<LeaderboardStore.Entry> entries = period == LeaderboardPeriod.ALL
-                ? totalBoard(size)
+                ? totalBoard(size, activeUsers)
                 : store.top(period, clock.instant(), size);
 
         List<LeaderboardStore.Entry> ranked = entries.stream()
-                .filter(e -> e.score() > 0)
+                .filter(e -> e.score() > 0 || (period == LeaderboardPeriod.ALL && e.score() == 0))
                 .toList();
         if (ranked.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, UserSummary> users =
-                identity.findUsers(ranked.stream().map(LeaderboardStore.Entry::userId).distinct().toList());
+        Map<Long, UserSummary> users = period == LeaderboardPeriod.ALL
+                ? activeUsers.stream().collect(java.util.stream.Collectors.toMap(
+                        UserSummary::id, user -> user, (first, ignored) -> first))
+                : identity.findUsers(ranked.stream().map(LeaderboardStore.Entry::userId).distinct().toList());
         List<LeaderboardEntryView> views = new ArrayList<>(ranked.size());
         for (int i = 0; i < ranked.size(); i++) {
             LeaderboardStore.Entry entry = ranked.get(i);
@@ -91,11 +95,20 @@ public class LeaderboardService {
         return List.copyOf(views);
     }
 
-    /** 总榜：账户表按声誉倒序；仓储只负责取 top，这里再兜一次排序与过滤。 */
-    private List<LeaderboardStore.Entry> totalBoard(int size) {
-        return accounts.topByReputation(size).stream()
-                .map(a -> new LeaderboardStore.Entry(a.userId(), a.reputation()))
-                .sorted(Comparator.comparingLong(LeaderboardStore.Entry::score).reversed())
+    /** 总榜：返回所有活跃用户；分批读取账户分数，无账户记录者按 0 分参与稳定排序。 */
+    private List<LeaderboardStore.Entry> totalBoard(int size, List<UserSummary> activeUsers) {
+        List<Long> userIds = activeUsers.stream().map(UserSummary::id).toList();
+        Map<Long, Integer> scores = new HashMap<>();
+        for (int start = 0; start < userIds.size(); start += ACCOUNT_BATCH_SIZE) {
+            List<Long> batch = userIds.subList(start, Math.min(start + ACCOUNT_BATCH_SIZE, userIds.size()));
+            accounts.findAllByUserId(batch).forEach(account ->
+                    scores.putIfAbsent(account.userId(), account.reputation()));
+        }
+        return activeUsers.stream()
+                .map(user -> new LeaderboardStore.Entry(user.id(), scores.getOrDefault(user.id(), 0)))
+                .sorted(Comparator.comparingLong(LeaderboardStore.Entry::score).reversed()
+                        .thenComparingLong(LeaderboardStore.Entry::userId))
+                .limit(size)
                 .toList();
     }
 }

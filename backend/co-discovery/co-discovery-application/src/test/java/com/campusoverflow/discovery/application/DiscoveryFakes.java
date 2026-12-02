@@ -60,6 +60,11 @@ final class DiscoveryFakes {
         }
 
         @Override
+        public List<UserSummary> findActiveUsers() {
+            return List.copyOf(byId.values());
+        }
+
+        @Override
         public Optional<UserSummary> findByDisplayName(String displayName) {
             return Optional.ofNullable(byName.get(displayName));
         }

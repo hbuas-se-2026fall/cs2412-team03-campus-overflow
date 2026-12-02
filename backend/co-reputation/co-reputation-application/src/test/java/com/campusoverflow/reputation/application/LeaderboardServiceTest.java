@@ -64,18 +64,23 @@ class LeaderboardServiceTest {
     }
 
     @Test
-    void allBoardReadsAccountsSortsDescendingAndFiltersNonPositiveScores() {
-        var accounts = new FakeAccounts(new LinkedHashMap<>(Map.of(3L, 40, 4L, 0)));
-        accounts.reputations.put(5L, 120);
-        var identity = new FakeIdentity(Map.of(5L, new UserSummary(5, "王老师", Role.TEACHER, true, "计算机工程学院")));
+    void allBoardIncludesActiveZeroUsersFiltersNegativeScoresAndSortsTiesDeterministically() {
+        var accounts = new FakeAccounts(new LinkedHashMap<>(Map.of(3L, 40, 4L, 0, 5L, 120, 6L, -5, 7L, 0)));
+        var identity = new FakeIdentity(Map.of(
+                3L, new UserSummary(3, "甲", Role.STUDENT, false, "计算机工程学院"),
+                4L, new UserSummary(4, "乙", Role.STUDENT, false, "计算机工程学院"),
+                5L, new UserSummary(5, "王老师", Role.TEACHER, true, "计算机工程学院"),
+                6L, new UserSummary(6, "丙", Role.STUDENT, false, "计算机工程学院"),
+                7L, new UserSummary(7, "丁", Role.STUDENT, false, "计算机工程学院"),
+                8L, new UserSummary(8, "戊", Role.STUDENT, false, "计算机工程学院")));
         var service = new LeaderboardService(new FakeStore(), accounts, identity, new FakeProcessed(), CLOCK);
 
         List<LeaderboardEntryView> top = service.top(LeaderboardPeriod.ALL, 10);
 
-        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactly(5L, 3L);
-        assertThat(top.get(0).rank()).isEqualTo(1);
-        assertThat(top.get(0).score()).isEqualTo(120);
-        assertThat(top.get(1).displayName()).isEqualTo("未知用户"); // 用户信息缺失时不隐藏榜单，只降级名字
+        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactly(5L, 3L, 4L, 7L, 8L);
+        assertThat(top).extracting(LeaderboardEntryView::rank).containsExactly(1, 2, 3, 4, 5);
+        assertThat(top).extracting(LeaderboardEntryView::score).containsExactly(120L, 40L, 0L, 0L, 0L);
+        assertThat(top).extracting(LeaderboardEntryView::userId).doesNotHaveDuplicates();
     }
 
     @Test
@@ -99,6 +104,25 @@ class LeaderboardServiceTest {
         service.top(LeaderboardPeriod.WEEK, 10_000);
 
         assertThat(store.lastLimit).isEqualTo(100);
+    }
+
+    @Test
+    void allBoardReturnsEveryActiveUserBeyondLimitAndBatchesAccountReads() {
+        Map<Long, UserSummary> users = new LinkedHashMap<>();
+        List<Long> expectedIds = new ArrayList<>();
+        for (long id = 1; id <= 501; id++) {
+            users.put(id, new UserSummary(id, "用户" + id, Role.STUDENT, false, "计算机工程学院"));
+            expectedIds.add(id);
+        }
+        var accounts = new FakeAccounts(Map.of(1L, 100));
+        var service = new LeaderboardService(new FakeStore(), accounts, new FakeIdentity(users),
+                new FakeProcessed(), CLOCK);
+
+        List<LeaderboardEntryView> top = service.top(LeaderboardPeriod.ALL, 20);
+
+        assertThat(top).hasSize(501);
+        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactlyElementsOf(expectedIds);
+        assertThat(accounts.requestedBatchSizes).containsExactly(500, 1);
     }
 
     // ---------------- fakes ----------------
@@ -134,6 +158,7 @@ class LeaderboardServiceTest {
 
     private static final class FakeAccounts implements ReputationAccountRepository {
         final Map<Long, Integer> reputations = new LinkedHashMap<>();
+        final List<Integer> requestedBatchSizes = new ArrayList<>();
 
         FakeAccounts(Map<Long, Integer> seed) {
             reputations.putAll(seed);
@@ -147,6 +172,7 @@ class LeaderboardServiceTest {
 
         @Override
         public List<ReputationAccount> findAllByUserId(Collection<Long> userIds) {
+            requestedBatchSizes.add(userIds.size());
             List<ReputationAccount> result = new ArrayList<>();
             userIds.forEach(id -> findByUserId(id).ifPresent(result::add));
             return result;
@@ -188,6 +214,11 @@ class LeaderboardServiceTest {
             Map<Long, UserSummary> result = new LinkedHashMap<>();
             userIds.forEach(id -> findUser(id).ifPresent(u -> result.put(id, u)));
             return result;
+        }
+
+        @Override
+        public List<UserSummary> findActiveUsers() {
+            return List.copyOf(users.values());
         }
 
         @Override
