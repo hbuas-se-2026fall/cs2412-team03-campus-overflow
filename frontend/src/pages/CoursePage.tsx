@@ -65,11 +65,22 @@ export default function CoursePage() {
     {
       title: '操作',
       key: 'action',
-      render: (_: unknown, record: CourseRow) => (
-        <Button type="primary" onClick={() => void handleJoin(record.id)}>
-          加入课程
-        </Button>
-      ),
+      render: (_: unknown, record: CourseRow) => {
+        // 判断当前课程是否已经在“我的课程”里
+        const isJoined = myData.some((c) => c.id === record.id);
+
+        if (isJoined) {
+          return (
+            <span style={{ color: '#52c41a', fontWeight: 'bold' }}>已加入</span>
+          );
+        }
+
+        return (
+          <Button type="primary" onClick={() => void handleJoin(record.id)}>
+            加入课程
+          </Button>
+        );
+      },
     },
   ];
 
@@ -87,7 +98,7 @@ export default function CoursePage() {
                 columns={columns}
                 loading={loading}
                 rowKey="id"
-                scroll={{ x: 'max-content' }} // <--- 添加这个属性
+                scroll={{ x: 'max-content' }}
               />
             ),
           },
@@ -97,10 +108,10 @@ export default function CoursePage() {
             children: (
               <Table<CourseRow>
                 dataSource={myData}
-                columns={columns.slice(0, 3)}
+                columns={columns.slice(0, 3)} // 我的课程不需要操作列
                 loading={loading}
                 rowKey="id"
-                scroll={{ x: 'max-content' }} // <--- 添加这个属性
+                scroll={{ x: 'max-content' }}
               />
             ),
           },
