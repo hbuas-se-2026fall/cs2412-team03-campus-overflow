@@ -7,6 +7,7 @@ interface CourseRow {
   code: string;
   name: string;
   term: string;
+  myRole?: string; // <--- 新增：后端返回的角色字段
 }
 
 /** 后端分页接口返回 `{ items, total }`，老接口直接返回数组，两种都要兼容。 */
@@ -66,8 +67,9 @@ export default function CoursePage() {
       title: '操作',
       key: 'action',
       render: (_: unknown, record: CourseRow) => {
-        // 判断当前课程是否已经在“我的课程”里
-        const isJoined = myData.some((c) => c.id === record.id);
+        // 优先读后端返回的 myRole，如果老接口没给，降级用 myData 反推兜底
+        const isJoined =
+          record.myRole || myData.some((c) => c.id === record.id);
 
         if (isJoined) {
           return (

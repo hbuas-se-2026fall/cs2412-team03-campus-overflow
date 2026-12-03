@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CoursePage from './CoursePage';
 
@@ -64,6 +70,16 @@ describe('CoursePage', () => {
     render(<CoursePage />);
     await screen.findByText('CS101');
 
+    // 增加断言：因为 cs101 在 myCourses 里，所以它显示“已加入”而不是按钮
+    expect(await screen.findByText('已加入')).toBeInTheDocument();
+
+    // 按 QA 的建议：按课程代码定位到 CS102 这一行，并在行内找按钮
+    const cs102Row = screen.getByRole('row', { name: /CS102/ });
+    const joinButton = within(cs102Row).getByRole('button', {
+      name: '加入课程',
+    });
+    fireEvent.click(joinButton);
+
     const reload = vi.fn();
     const originalLocation = window.location;
     Object.defineProperty(window, 'location', {
@@ -71,9 +87,8 @@ describe('CoursePage', () => {
       value: { ...originalLocation, reload },
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: '加入课程' })[0]);
-
-    await waitFor(() => expect(joinCourseMock).toHaveBeenCalledWith(1));
+    // 断言：因为点的是未加入的 CS102，所以传入的 id 应该是 2
+    await waitFor(() => expect(joinCourseMock).toHaveBeenCalledWith(2));
     await waitFor(() => expect(coursesMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(myCoursesMock).toHaveBeenCalledTimes(2));
     expect(reload).not.toHaveBeenCalled();
