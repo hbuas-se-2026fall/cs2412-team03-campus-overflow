@@ -64,7 +64,7 @@ public class UserRepositoryAdapter implements UserRepository {
     public PageResult<User> findByVerified(boolean verified, PageRequest page) {
         Page<UserJpaEntity> p = jpa.findByVerified(verified,
                 org.springframework.data.domain.PageRequest.of(page.page() - 1, page.size(),
-                        Sort.by(Sort.Direction.DESC, "createdAt")));
+                        Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         return new PageResult<>(p.getContent().stream().map(this::toDomain).toList(), p.getTotalElements(),
                 page.page(), page.size());
     }
