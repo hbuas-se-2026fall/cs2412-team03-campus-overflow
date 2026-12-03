@@ -269,4 +269,27 @@ describe('QuestionDetailPage', () => {
 
     expect(await screen.findByText('目标不存在或已被删除')).toBeInTheDocument();
   });
+  it('点击发起悬赏成功打开 Modal 并包含表单字段', async () => {
+    renderPage();
+    // 等待页面加载完成，确保“发起悬赏”按钮出现
+    const bountyBtn = await screen.findByRole('button', { name: '发起悬赏' });
+    fireEvent.click(bountyBtn);
+
+    // 断言 Modal 出现，且包含表单字段
+    expect(await screen.findByText('悬赏积分（10–500）')).toBeInTheDocument();
+    expect(await screen.findByText('截止时间')).toBeInTheDocument();
+  });
+
+  it('不填截止时间直接提交时触发前端校验拦截', async () => {
+    renderPage();
+    const bountyBtn = await screen.findByRole('button', { name: '发起悬赏' });
+    fireEvent.click(bountyBtn);
+
+    // 找到 Modal 里的确认提交按钮并点击
+    const submitBtn = screen.getByRole('button', { name: '确认提交' });
+    fireEvent.click(submitBtn);
+
+    // 因为积分默认是 50，能通过校验；截止日期为空，会触发日期必填的拦截
+    expect(await screen.findByText('请选择截止时间')).toBeInTheDocument();
+  });
 });
