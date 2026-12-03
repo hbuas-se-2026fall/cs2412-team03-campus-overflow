@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Table } from 'antd';
+import { Table, message } from 'antd'; // 引入 message 用于展示错误
 import { api } from '../api';
 
 interface UserRow {
@@ -14,11 +14,16 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // 这里假设 api 里有 adminUsers 方法，如果没有，请用 fetch 替代或等后端接口
-    (api as any)
-      .adminUsers?.()
-      .then((res: any) => setData(res.items || res))
-      .catch(() => setData([]))
+    api
+      .adminUsers()
+      .then((res: any) => {
+        // 兼容后端返回 Page 对象或者直接返回数组
+        setData(res.items || res);
+      })
+      .catch((err) => {
+        message.error('获取用户列表失败');
+        console.error(err);
+      })
       .finally(() => setLoading(false));
   }, []);
 
