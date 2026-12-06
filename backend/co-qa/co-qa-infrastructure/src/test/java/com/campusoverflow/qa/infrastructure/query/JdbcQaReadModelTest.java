@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.campusoverflow.qa.application.query.AnswerRow;
@@ -81,8 +82,7 @@ class JdbcQaReadModelTest {
                 .thenReturn(2L);
         stubRowMapperQuery(List.of(questionResultSet(10L, false), questionResultSet(12L, true)));
         // 标签拼装走 RowCallbackHandler 重载
-        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class)))
-                .thenAnswer(invocation -> {
+        doAnswer(invocation -> {
                     RowCallbackHandler handler = invocation.getArgument(2);
                     ResultSet tagRs = mock(ResultSet.class);
                     when(tagRs.getLong("question_id")).thenReturn(10L, 10L);
@@ -90,7 +90,7 @@ class JdbcQaReadModelTest {
                     handler.processRow(tagRs);
                     handler.processRow(tagRs);
                     return null;
-                });
+        }).when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class));
 
         PageResult<QuestionRow> result = readModel().listQuestions(3L, new PageRequest(1, 20));
 
@@ -126,15 +126,14 @@ class JdbcQaReadModelTest {
     @Test
     void findQuestionReturnsMappedRowWithTags() throws Exception {
         stubRowMapperQuery(List.of(questionResultSet(10L, false)));
-        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class)))
-                .thenAnswer(invocation -> {
+        doAnswer(invocation -> {
                     RowCallbackHandler handler = invocation.getArgument(2);
                     ResultSet tagRs = mock(ResultSet.class);
                     when(tagRs.getLong("question_id")).thenReturn(10L);
                     when(tagRs.getString("tag")).thenReturn("java");
                     handler.processRow(tagRs);
                     return null;
-                });
+        }).when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class));
 
         QuestionRow row = readModel().findQuestion(10L).orElseThrow();
 
@@ -192,8 +191,7 @@ class JdbcQaReadModelTest {
 
     @Test
     void findMyVotesWithAnswersBuildsKeyMap() throws Exception {
-        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class)))
-                .thenAnswer(invocation -> {
+        doAnswer(invocation -> {
                     String sql = invocation.getArgument(0);
                     assertThat(sql).contains("target_id IN (:aids)");
                     RowCallbackHandler handler = invocation.getArgument(2);
@@ -204,7 +202,7 @@ class JdbcQaReadModelTest {
                     handler.processRow(rs);
                     handler.processRow(rs);
                     return null;
-                });
+        }).when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class));
 
         Map<String, Integer> votes = readModel().findMyVotes(9L, 10L, List.of(11L, 12L));
 
@@ -213,12 +211,11 @@ class JdbcQaReadModelTest {
 
     @Test
     void findMyVotesWithoutAnswersOnlyQueriesQuestion() throws Exception {
-        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class)))
-                .thenAnswer(invocation -> {
+        doAnswer(invocation -> {
                     String sql = invocation.getArgument(0);
                     assertThat(sql).doesNotContain("IN (:aids)");
                     return null;
-                });
+        }).when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowCallbackHandler.class));
 
         assertThat(readModel().findMyVotes(9L, 10L, List.of())).isEmpty();
     }
