@@ -24,9 +24,22 @@ public class LikeSearchAdapter extends AbstractJdbcSearchAdapter {
         List<String> terms = q.terms();
         for (int i = 0; i < terms.size(); i++) {
             String name = "kw" + i;
-            where.append(" AND (d.title LIKE :").append(name).append(" OR d.body_text LIKE :").append(name).append(")");
-            p.addValue(name, "%" + terms.get(i).replace("%", "\\%").replace("_", "\\_") + "%");
+            // ESCAPE '\\' 显式声明转义符：否则 \_ 与 \% 是否生效取决于服务端 sql_mode
+            // （开了 NO_BACKSLASH_ESCAPES 时反斜杠不再是转义符，通配符转义会全部失效）。
+            where.append(" AND (d.title LIKE :").append(name).append(" ESCAPE '\\\\'")
+                    .append(" OR d.body_text LIKE :").append(name).append(" ESCAPE '\\\\'").append(")");
+            p.addValue(name, "%" + escapeLike(terms.get(i)) + "%");
         }
+    }
+
+    /**
+     * 转义 LIKE 的通配符。
+     *
+     * <p>反斜杠必须<b>先</b>被替换，否则后面插入的转义反斜杠会被二次转义。
+     * 例：{@code a\b} → {@code a\\b}，配合 ESCAPE '\\' 解析为字面量「a\b」。
+     */
+    private static String escapeLike(String term) {
+        return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override
