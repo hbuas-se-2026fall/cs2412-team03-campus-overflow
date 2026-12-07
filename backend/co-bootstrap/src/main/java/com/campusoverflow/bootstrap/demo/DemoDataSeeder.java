@@ -27,7 +27,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * 演示数据（仅 demo profile 生效）：一门课、6 个账号、3 个问题，覆盖提问→回答→投票→认证→采纳→评论→悬赏全链路。
+ * 演示数据（仅 demo profile 生效）：一门课、6 个账号、20 个问题、6 类标签，
+ * 覆盖提问→回答→投票→认证→采纳→评论→悬赏全链路，并满足答辩模板 D6
+ * 「≥20 问题 / 5 标签 / 3 类账号」的最小数据集。
+ *
+ * <p>前 3 个问题带完整业务链路（回答、投票、认证、采纳、评论、悬赏），后 17 个问题分布在 6 类标签上，
+ * 供列表分页、检索、推荐、排行榜等页面展示；两类问题都由应用服务写入，不绕过端口直插 SQL。
  * 课堂演示与验收时可直接登录查看效果；所有账号密码均为 {@value #PASSWORD}。
  */
 @Component
@@ -137,6 +142,43 @@ public class DemoDataSeeder implements ApplicationRunner {
                 想知道它的分词粒度 `ngram_token_size` 如何影响检索效果和索引体积？
                 """, List.of("mysql", "全文检索")));
 
-        log.info("演示数据初始化完成：管理员 admin01 / 教师 T2001 / 助教 TA3001 / 学生 2023001-2023003，密码 {}", PASSWORD);
+        breadth(teacher, ta, ming, hong, gang, courseId);
+
+        log.info("演示数据初始化完成：管理员 admin01 / 教师 T2001 / 助教 TA3001 / 学生 2023001-2023003，"
+                + "密码 {}；共 20 个问题覆盖 6 类标签", PASSWORD);
+    }
+
+    /**
+     * 补 17 个 breadth 问题，使演示数据集达到 20 个问题 / 6 类标签（模板 D6 最小要求）。
+     * 只做提问，不改前 3 个精编问题的回答/投票/采纳链路，避免演示主链路被稀释。
+     * 作者在各角色间轮换，让排行榜、按作者筛选都能展示数据。
+     */
+    private void breadth(Actor teacher, Actor ta, Actor ming, Actor hong, Actor gang, long courseId) {
+        List<Actor> authors = List.of(ming, hong, gang, teacher, ta);
+        List<String[]> more = List.of(
+                new String[]{"什么是堆排序的时间复杂度，为什么它不是稳定排序？", "算法导论作业题，想确认堆排序在最坏情况下的复杂度，以及它不稳定的原因。", "数据结构,算法"},
+                new String[]{"B+ 树为什么比 B 树更适合做数据库索引？", "复习时看到 InnoDB 用 B+ 树，想理解叶子节点链表带来的范围查询优势。", "数据结构,mysql"},
+                new String[]{"Spring 中 Bean 的生命周期有哪些关键回调？", "从 BeanFactory 到销毁，想知道 InitializingBean 和 @PostConstruct 的先后。", "java,spring-boot"},
+                new String[]{"HashMap 扩容时为什么链表长度超过 8 才转红黑树？", "看到源码里 TREEIFY_THRESHOLD=8，想知道这个阈值为什么是 8 而不是别的值。", "java,数据结构"},
+                new String[]{"@Transactional 传播行为 REQUIRES_NEW 和 NESTED 区别？", "写Service 时遇到嵌套事务回滚的问题，两个传播行为总是分不清。", "spring-boot,事务"},
+                new String[]{"MVCC 在 MySQL InnoDB 里是怎么实现的？", "想了解 ReadView 和 undo log 如何配合做到一致性非锁定读。", "mysql,事务"},
+                new String[]{"如何用Least Recently Used 算法手写 LFU 缓存？", "面试题，想请用 HashMap + 双向链表实现 O(1) 的思路。", "数据结构,算法"},
+                new String[]{"REST 和 GraphQL 在接口契约上的主要差异是什么？", "做课程项目选型，想知道两者在版本管理和前端取数灵活度上的取舍。", "spring-boot,架构"},
+                new String[]{"为什么并发场景下要用 LongAdder 而不是 AtomicLong？", "看到计数场景推荐 LongAdder，想知道分段 CAS 的适用条件。", "java,算法"},
+                new String[]{"数据库事务的四种隔离级别分别解决什么问题？", "复习 ACID，想用具体的脏读/幻读例子区分 READ COMMITTED 和 REPEATABLE READ。", "mysql,事务"},
+                new String[]{"什么是领域驱动设计里的聚合根和值对象？", "读 DDD 时这两个概念总是混淆，想结合订单场景理解。", "架构,java"},
+                new String[]{"Docker 镜像的分层机制为什么能加速构建？", "想知道 COPY 和 RUN 各自产生的层，以及如何利用缓存。", "架构,spring-boot"},
+                new String[]{"红黑树删除节点后为什么要做修复？", "插入修复理解了，删除后修复的几种情况还是理不清。", "数据结构,红黑树"},
+                new String[]{"JWT 和 Session 在鉴权上的取舍是什么？", "项目里用 Cookie+Session，想知道无状态 JWT 适合什么规模。", "架构,spring-boot"},
+                new String[]{"全文检索的倒排索引和 B+ 树索引有什么区别？", "同为索引结构，想理解为什么搜索场景用倒排而不是 B+ 树。", "全文检索,数据结构"},
+                new String[]{"归并排序为什么适合外部排序？", "看到大文件排序用归并，想知道和快速排序在磁盘 IO 上的差别。", "数据结构,算法"},
+                new String[]{"什么是幂等性，如何用唯一索引保证接口幂等？", "做订单接口时遇到重复提交，想了解数据库层的兜底做法。", "mysql,架构"}
+        );
+        for (int i = 0; i < more.size(); i++) {
+            String[] item = more.get(i);
+            List<String> tags = java.util.Arrays.stream(item[2].split(",")).toList();
+            questions.post(authors.get(i % authors.size()),
+                    new PostQuestionCommand(courseId, item[0], item[1], tags));
+        }
     }
 }
