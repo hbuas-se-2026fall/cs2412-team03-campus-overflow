@@ -11,13 +11,19 @@ export function QuestionDetailPage() {
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [related, setRelated] = useState<{ id: number; title: string }[]>([]);
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
+  // 详情加载失败（404/网络）与操作失败（投票/采纳/删除等）必须分开：
+  // 前者才允许把整页换成「目标不存在」，后者只在本页做行内提示。
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(() => {
     api
       .question(questionId)
-      .then(setQ)
-      .catch((e) => setError(e.message));
+      .then((d) => {
+        setQ(d);
+        setLoadError('');
+      })
+      .catch((e) => setLoadError(e.message));
   }, [questionId]);
 
   useEffect(() => {
@@ -30,11 +36,14 @@ export function QuestionDetailPage() {
 
   const act = (fn: () => Promise<unknown>) =>
     fn()
-      .then(load)
-      .catch((e) => setError(e.message));
+      .then(() => {
+        setActionError('');
+        load();
+      })
+      .catch((e) => setActionError(e.message));
 
-  // 1. 如果发生错误（例如 404），显示友好的兜底页面
-  if (error) {
+  // 1. 只有详情本身加载失败（例如 404）才整页兜底；操作失败不走这里。
+  if (loadError) {
     return (
       <div
         className="form-page"
@@ -244,7 +253,7 @@ export function QuestionDetailPage() {
             <Link to="/login">登录</Link>后可以回答与投票。
           </p>
         )}
-        {error && <p className="error">{error}</p>}
+        {actionError && <p className="error">{actionError}</p>}
       </article>
 
       <aside>
