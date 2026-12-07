@@ -64,7 +64,7 @@ class CsrfComponentsTest {
     }
 
     @Test
-    void spaHandlerPublishesTokenAsRequestAttribute() {
+    void spaHandlerPublishesRawTokenAsRequestAttribute() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         CsrfToken token = new DefaultCsrfToken(HEADER, "_csrf", "raw-token");
 
@@ -72,8 +72,8 @@ class CsrfComponentsTest {
 
         CsrfToken published = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         assertThat(published).isNotNull();
-        // 核心契约：发布给 controller 的必须是未经 XOR 掩码的原值，
-        // 否则 /auth/csrf 的 body token 与 XSRF-TOKEN Cookie 不一致，客户端恒 403。
+    // /auth/csrf 把该 attribute 的 token 返回给客户端，必须是原始值而非 XOR 掩码值，
+    // 否则 REST Client 拿响应体 token 回送会恒定 403（#185）。
         assertThat(published.getToken()).isEqualTo("raw-token");
     }
 }
