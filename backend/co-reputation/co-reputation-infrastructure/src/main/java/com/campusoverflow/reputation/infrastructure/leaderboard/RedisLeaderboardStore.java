@@ -31,11 +31,23 @@ public class RedisLeaderboardStore implements LeaderboardStore {
 
     private void incr(String key, String member, int delta, Duration ttl) {
         redis.opsForZSet().incrementScore(key, member, delta);
-        redis.expire(key, ttl);
+        // 只在 key 还没有 TTL 时设置。
+        // 每次加分都无条件 expire 会把周期键的存活时间一直往后推：只要有人在加分，
+        // 这个周期的 ZSET 就永不过期，历史周期键会在 Redis 里无限堆积。
+        // getExpire 返回 -1 表示「key 存在但没有过期时间」。
+        Long remaining = redis.getExpire(key);
+        if (remaining == null || remaining < 0) {
+            redis.expire(key, ttl);
+        }
     }
 
     @Override
     public List<Entry> top(LeaderboardPeriod period, Instant at, int limit) {
+        // limit <= 0 必须提前返回：ZRANGE key 0 (limit-1) 在 limit=0 时变成 "ZRANGE key 0 -1"，
+        // 而 Redis 里 -1 表示「最后一个元素」，会把这个周期的全部用户都取出来（无界扫描）。
+        if (limit <= 0) {
+            return List.of();
+        }
         String key = switch (period) {
             case WEEK -> "lb:week:" + AcademicTerm.weekKey(at);
             case MONTH -> "lb:month:" + AcademicTerm.monthKey(at);

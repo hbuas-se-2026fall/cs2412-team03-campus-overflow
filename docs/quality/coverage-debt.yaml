@@ -23,5 +23,7 @@ modules:
   co-qa/co-qa-infrastructure: "735 行，待补（#194 只覆盖了缓存/持久化/渲染三个 adapter）"
   co-qa/co-qa-interfaces: "242 行"
   co-reputation/co-reputation-api: "42 行，仅接口"
-  co-reputation/co-reputation-infrastructure: "470 行，含 RedisLeaderboardStore"
+  # co-reputation/co-reputation-infrastructure —— 2026-12-07 已清账，移出清单：
+  # 补了 RedisLeaderboardStoreTest(9 例) + ReputationPersistenceAdapterTest(20 例)，
+  # 该模块门禁已通过（All coverage checks have been met.），重新被 0.75 覆盖。
   co-reputation/co-reputation-interfaces: "129 行，含 LeaderboardController"
