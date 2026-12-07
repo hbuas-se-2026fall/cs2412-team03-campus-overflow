@@ -13,7 +13,7 @@
 
 # 格式：模块相对 backend/ 的路径 | 生产代码行数 | 备注
 modules:
-  co-discovery/co-discovery-api: "5 行，仅接口"
+  co-discovery/co-discovery-api: "空模块，0 个 java 文件，无代码可测"
   # co-discovery/co-discovery-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 LikeSearchAdapterTest(9) + JdbcSearchIndexTest(9) +
   # AbstractJdbcSearchAdapterTest(13) + NotificationRepositoryAdapterTest(7) 共 38 例，
@@ -21,7 +21,9 @@ modules:
   # co-discovery/co-discovery-interfaces —— 2026-12-07 已清账，移出清单：
   # 补了 SearchAndNotificationControllerTest(9)，
   # 该模块门禁已通过（All coverage checks have been met.）。
-  co-identity/co-identity-api: "33 行，仅接口"
+  # co-identity/co-identity-api —— 2026-12-07 已清账，移出清单：
+  # 补了 IdentityApiContractTest(4)，并补上原本缺失的 spring-boot-starter-test 依赖，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   # co-identity/co-identity-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 FieldEncryptorTest(14) + UserRepositoryAdapterTest(11) + CourseRepositoryAdapterTest(9)
   # + RedisLoginThrottleTest(8) + SecurityComponentsTest(8) 共 50 例，
@@ -29,12 +31,16 @@ modules:
   # co-identity/co-identity-interfaces —— 2026-12-07 已清账，移出清单：
   # 补了 AuthControllerTest(11) + CourseAndAdminControllerTest(12) 共 23 例，
   # 该模块门禁已通过（All coverage checks have been met.）。
-  co-qa/co-qa-api: "69 行，仅接口"
+  # co-qa/co-qa-api —— 2026-12-07 已清账，移出清单：
+  # 补了 QaApiContractTest(8)，并补上原本缺失的 spring-boot-starter-test 依赖，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   co-qa/co-qa-infrastructure: "735 行，待补（#194 的测试仍在未合并分支上，develop 上该目录无 src/test）"
   # co-qa/co-qa-interfaces —— 2026-12-07 已清账，移出清单：
   # 补了 QuestionControllerTest(11) + AnswerVoteCommentTagControllerTest(10)，
   # 该模块门禁已通过（All coverage checks have been met.）。
-  co-reputation/co-reputation-api: "42 行，仅接口"
+  # co-reputation/co-reputation-api —— 2026-12-07 已清账，移出清单：
+  # 补了 ReputationApiContractTest(8)，并补上原本缺失的 spring-boot-starter-test 依赖，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   # co-reputation/co-reputation-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 RedisLeaderboardStoreTest(9 例) + ReputationPersistenceAdapterTest(20 例)，
   # 该模块门禁已通过（All coverage checks have been met.），重新被 0.75 覆盖。
