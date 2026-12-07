@@ -70,6 +70,10 @@ class CsrfComponentsTest {
 
         new SpaCsrfTokenRequestHandler().handle(request, new MockHttpServletResponse(), () -> token);
 
-        assertThat(request.getAttribute(CsrfToken.class.getName())).isNotNull();
+        CsrfToken published = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+        assertThat(published).isNotNull();
+        // 核心契约：发布给 controller 的必须是未经 XOR 掩码的原值，
+        // 否则 /auth/csrf 的 body token 与 XSRF-TOKEN Cookie 不一致，客户端恒 403。
+        assertThat(published.getToken()).isEqualTo("raw-token");
     }
 }
