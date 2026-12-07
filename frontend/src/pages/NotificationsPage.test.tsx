@@ -54,11 +54,13 @@ describe('NotificationsPage', () => {
     expect(await screen.findByText('暂时没有通知。')).toBeInTheDocument();
   });
 
-  it('接口失败时保持空列表而不是把错误抛到渲染层', async () => {
+  it('接口失败时显示错误提示，而不是伪装成「没有通知」', async () => {
     notificationsMock.mockRejectedValue(new Error('boom'));
     renderPage();
 
-    expect(await screen.findByText('暂时没有通知。')).toBeInTheDocument();
+    // 加载失败与「确实没有通知」是两件事：显示空态会让用户以为消息被清空了
+    expect(await screen.findByRole('alert')).toHaveTextContent('加载失败：boom');
+    expect(screen.queryByText('暂时没有通知。')).not.toBeInTheDocument();
   });
 
   it('点击「全部标记为已读」后重新拉取列表', async () => {
