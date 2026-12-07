@@ -8,9 +8,9 @@
 | 项 | 位置 |
 |---|---|
 | 编排文件（唯一入口） | [`deploy/docker-compose.yml`](../../../deploy/docker-compose.yml) |
-| 后端镜像 | [`backend/Dockerfile`](../../../backend/Dockerfile)（多阶段构建、非 root 运行） |
-| 前端镜像 | [`frontend/Dockerfile`](../../../frontend/Dockerfile) + [`frontend/nginx.conf`](../../../frontend/nginx.conf)（Nginx 反代 `/api`） |
-| 运维手册 | [`docs/05-质量/运维手册.md`](../../05-质量/运维手册.md) |
+| 后端镜像 | [`deploy/backend.Dockerfile`](../../../deploy/backend.Dockerfile)（多阶段构建、非 root 运行） |
+| 前端镜像 | [`deploy/frontend.Dockerfile`](../../../deploy/frontend.Dockerfile) + [`deploy/nginx.conf`](../../../deploy/nginx.conf)（Nginx 反代 `/api`） |
+| 运维手册 | [`docs/ops/runbook.md`](../../ops/runbook.md) |
 
 服务组成：`mysql`(8.0.39)、`redis`(7-alpine)、`backend`、`web`(Nginx)；
 `observability` profile 追加 `prometheus`、`grafana`(11.2.0)、`sonarqube`。
@@ -68,7 +68,7 @@ $ curl -s -o /dev/null -w "%{http_code}" http://localhost/
 
 - 仓库内已提供 provisioning 与 dashboard：`deploy/grafana/provisioning/`、`deploy/grafana/dashboards/`；
 - 启动方式：`docker compose --profile observability up -d prometheus grafana`，Grafana 默认 `http://localhost:3000`（admin/admin，可用 `GRAFANA_PASSWORD` 覆盖）；
-- 后端暴露 `/actuator/prometheus`，Prometheus 按 `deploy/prometheus/prometheus.yml` 抓取。
+- 后端暴露 `/actuator/prometheus`，Prometheus 按 `deploy/prometheus.yml` 抓取，告警规则在 `deploy/prometheus/rules.yml`。
 
 > 结论口径：**监控栈可一键启动，但未部署到公网常驻环境**，因此不宣称「线上 Grafana 在跑」。
 > 本次收口时尝试本地拉起 Grafana（11.2.0）截图，镜像拉取在网络侧长时间无进展而终止，
