@@ -23,7 +23,7 @@ public class LeaderboardController {
         this.leaderboard = leaderboard;
     }
 
-    @Operation(summary = "排行榜（period: week / month / term / all）")
+    @Operation(summary = "排行榜；总榜返回全部活跃用户，limit 仅限制周/月/学期榜（period: week / month / term / all）")
     @GetMapping
     public List<LeaderboardEntryView> top(@RequestParam(defaultValue = "week") String period,
                                           @RequestParam(defaultValue = "20") int limit) {
