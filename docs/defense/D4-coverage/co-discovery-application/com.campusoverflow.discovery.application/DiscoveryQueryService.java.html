@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DiscoveryQueryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.application</a> &gt; <span class="el_source">DiscoveryQueryService.java</span></div><h1>DiscoveryQueryService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.application;
+
+import com.campusoverflow.discovery.domain.search.RelatedQuestionPolicy;
+import com.campusoverflow.discovery.domain.search.SearchHit;
+import com.campusoverflow.discovery.domain.search.SearchIndex;
+import com.campusoverflow.discovery.domain.search.SearchPort;
+import com.campusoverflow.discovery.domain.search.SearchQuery;
+import com.campusoverflow.identity.api.IdentityApi;
+import com.campusoverflow.identity.api.UserSummary;
+import com.campusoverflow.shared.page.PageResult;
+import com.campusoverflow.shared.security.Role;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 用例：搜索与筛选、相关问题推荐。 */
+@Service
+@Transactional(readOnly = true)
+public class DiscoveryQueryService {
+
+    /** 先多取候选再按 Jaccard 重排：SQL 只按共享标签数粗排，直接截断会漏掉高相似度题目。 */
+    private static final int CANDIDATE_FACTOR = 5;
+    private static final int MAX_CANDIDATES = 100;
+
+    private final SearchPort search;
+    private final SearchIndex index;
+    private final IdentityApi identity;
+
+<span class="fc" id="L30">    public DiscoveryQueryService(SearchPort search, SearchIndex index, IdentityApi identity) {</span>
+<span class="fc" id="L31">        this.search = search;</span>
+<span class="fc" id="L32">        this.index = index;</span>
+<span class="fc" id="L33">        this.identity = identity;</span>
+<span class="fc" id="L34">    }</span>
+
+    public PageResult&lt;SearchResultView&gt; search(SearchQuery query) {
+<span class="fc" id="L37">        PageResult&lt;SearchHit&gt; hits = search.search(query);</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (hits.items().isEmpty()) {</span>
+            // 不把空列表交给 IdentityApi，避免产生 IN () 之类的空集合查询
+<span class="fc" id="L40">            return PageResult.empty(hits.page(), hits.size());</span>
+        }
+<span class="fc" id="L42">        List&lt;Long&gt; authorIds = hits.items().stream().map(SearchHit::authorId).distinct().toList();</span>
+<span class="fc" id="L43">        Map&lt;Long, UserSummary&gt; authors = identity.findUsers(authorIds);</span>
+<span class="fc" id="L44">        return hits.map(hit -&gt; toView(hit, authors.get(hit.authorId())));</span>
+    }
+
+    public List&lt;RelatedQuestionView&gt; related(long questionId, int limit) {
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        if (limit &lt;= 0) {</span>
+<span class="fc" id="L49">            return List.of();</span>
+        }
+<span class="fc" id="L51">        List&lt;String&gt; tags = index.findTags(questionId);</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (tags.isEmpty()) {</span>
+<span class="fc" id="L53">            return List.of();</span>
+        }
+<span class="fc" id="L55">        int candidateLimit = (int) Math.min(Math.max((long) limit * CANDIDATE_FACTOR, limit), MAX_CANDIDATES);</span>
+<span class="fc" id="L56">        List&lt;SearchIndex.RelatedCandidate&gt; candidates =</span>
+<span class="fc" id="L57">                index.findCandidatesSharingTags(questionId, tags, candidateLimit);</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (candidates.isEmpty()) {</span>
+<span class="fc" id="L59">            return List.of();</span>
+        }
+<span class="fc" id="L61">        int ownTagCount = tags.size();</span>
+<span class="fc" id="L62">        return RelatedQuestionPolicy.rank(candidates, ownTagCount, limit).stream()</span>
+<span class="fc" id="L63">                .map(c -&gt; new RelatedQuestionView(c.questionId(), c.title(), c.answerCount(), c.accepted(),</span>
+<span class="fc" id="L64">                        RelatedQuestionPolicy.jaccard(c.sharedTags(), ownTagCount, c.tagCount())))</span>
+<span class="fc" id="L65">                .toList();</span>
+    }
+
+    private static SearchResultView toView(SearchHit hit, UserSummary author) {
+<span class="fc" id="L69">        SearchResultView.Author view = new SearchResultView.Author(</span>
+<span class="fc" id="L70">                hit.authorId(),</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">                author == null ? &quot;已注销用户&quot; : author.displayName(),</span>
+<span class="fc bfc" id="L72" title="All 4 branches covered.">                author == null ? Role.STUDENT.name() : author.role().name(),</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">                author != null &amp;&amp; author.verified());</span>
+<span class="fc" id="L74">        return new SearchResultView(hit.questionId(), hit.title(), hit.snippet(), hit.tags(), hit.courseId(),</span>
+<span class="fc" id="L75">                view, hit.score(), hit.answerCount(), hit.accepted(), hit.bountyOpen(), hit.createdAt());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

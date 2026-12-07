@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Bounty.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.domain</a> &gt; <span class="el_source">Bounty.java</span></div><h1>Bounty.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.domain;
+
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import com.campusoverflow.shared.domain.ConflictException;
+import com.campusoverflow.shared.domain.ForbiddenException;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * 悬赏：OPEN →（问题采纳）→ AWARDED；OPEN →（到期）→ EXPIRED。终态不可再变。
+ */
+public class Bounty {
+
+    public static final int MIN_POINTS = 10;
+    public static final int MAX_POINTS = 500;
+    public static final int MAX_DAYS = 14;
+
+    private Long id;
+    private final long questionId;
+    private final long sponsorId;
+    private final int points;
+    private BountyStatus status;
+    private final Instant createdAt;
+    private final Instant expiresAt;
+    private Long winnerId;
+    private Long answerId;
+    private Instant closedAt;
+
+    private Bounty(Long id, long questionId, long sponsorId, int points, BountyStatus status, Instant createdAt,
+<span class="fc" id="L31">                   Instant expiresAt, Long winnerId, Long answerId, Instant closedAt) {</span>
+<span class="fc" id="L32">        this.id = id;</span>
+<span class="fc" id="L33">        this.questionId = questionId;</span>
+<span class="fc" id="L34">        this.sponsorId = sponsorId;</span>
+<span class="fc" id="L35">        this.points = points;</span>
+<span class="fc" id="L36">        this.status = status;</span>
+<span class="fc" id="L37">        this.createdAt = createdAt;</span>
+<span class="fc" id="L38">        this.expiresAt = expiresAt;</span>
+<span class="fc" id="L39">        this.winnerId = winnerId;</span>
+<span class="fc" id="L40">        this.answerId = answerId;</span>
+<span class="fc" id="L41">        this.closedAt = closedAt;</span>
+<span class="fc" id="L42">    }</span>
+
+    /**
+     * 发起悬赏。发起人须为课程管理者（教师/助教/管理员）；问题不能已删除或已采纳。
+     */
+    public static Bounty open(long questionId, boolean questionOpen, Actor sponsor, boolean sponsorManagesCourse,
+                              int points, int days, Instant now) {
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        if (!sponsorManagesCourse) {</span>
+<span class="fc" id="L50">            throw new ForbiddenException(&quot;REP-3001&quot;, &quot;只有课程教师/助教可以发起悬赏&quot;);</span>
+        }
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (!questionOpen) {</span>
+<span class="fc" id="L53">            throw new BusinessRuleException(&quot;REP-1008&quot;, &quot;问题已删除或已采纳，不能发起悬赏&quot;);</span>
+        }
+<span class="fc bfc" id="L55" title="All 4 branches covered.">        if (points &lt; MIN_POINTS || points &gt; MAX_POINTS) {</span>
+<span class="fc" id="L56">            throw new BusinessRuleException(&quot;REP-1003&quot;,</span>
+                    &quot;悬赏积分应在 &quot; + MIN_POINTS + &quot;–&quot; + MAX_POINTS + &quot; 之间（当前 &quot; + points + &quot;）&quot;);
+        }
+<span class="fc bfc" id="L59" title="All 4 branches covered.">        if (days &lt; 1 || days &gt; MAX_DAYS) {</span>
+<span class="fc" id="L60">            throw new BusinessRuleException(&quot;REP-1004&quot;, &quot;悬赏期限应在 1–&quot; + MAX_DAYS + &quot; 天之间（当前 &quot; + days + &quot;）&quot;);</span>
+        }
+<span class="fc" id="L62">        return new Bounty(null, questionId, sponsor.userId(), points, BountyStatus.OPEN, now,</span>
+<span class="fc" id="L63">                now.plus(Duration.ofDays(days)), null, null, null);</span>
+    }
+
+    public static Bounty reconstitute(Long id, long questionId, long sponsorId, int points, BountyStatus status,
+                                      Instant createdAt, Instant expiresAt, Long winnerId, Long answerId,
+                                      Instant closedAt) {
+<span class="fc" id="L69">        return new Bounty(id, questionId, sponsorId, points, status, createdAt, expiresAt, winnerId, answerId,</span>
+                closedAt);
+    }
+
+    /** 采纳获奖回答并结算。发起人不能给自己发悬赏。 */
+    public void award(long answerId, long winnerId, Instant now) {
+<span class="fc" id="L75">        ensureOpen();</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (winnerId == sponsorId) {</span>
+<span class="fc" id="L77">            throw new BusinessRuleException(&quot;REP-1005&quot;, &quot;发起人不能获得自己发起的悬赏&quot;);</span>
+        }
+<span class="fc" id="L79">        this.status = BountyStatus.AWARDED;</span>
+<span class="fc" id="L80">        this.answerId = answerId;</span>
+<span class="fc" id="L81">        this.winnerId = winnerId;</span>
+<span class="fc" id="L82">        this.closedAt = now;</span>
+<span class="fc" id="L83">    }</span>
+
+    /** 关闭并退款：到期未采纳，或被采纳的恰好是发起人自己的回答。 */
+    public void close(Instant now) {
+<span class="fc" id="L87">        ensureOpen();</span>
+<span class="fc" id="L88">        this.status = BountyStatus.EXPIRED;</span>
+<span class="fc" id="L89">        this.closedAt = now;</span>
+<span class="fc" id="L90">    }</span>
+
+    /** 到期判定：到达或超过截止时刻即视为到期。 */
+    public boolean isDue(Instant now) {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        return !now.isBefore(expiresAt);</span>
+    }
+
+    /** 终态（AWARDED / EXPIRED）不可再变。 */
+    private void ensureOpen() {
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (status != BountyStatus.OPEN) {</span>
+<span class="fc" id="L100">            throw new ConflictException(&quot;REP-2001&quot;, &quot;悬赏已结束，不能再操作&quot;);</span>
+        }
+<span class="fc" id="L102">    }</span>
+
+    public void assignId(long id) {
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (this.id != null) {</span>
+<span class="fc" id="L106">            throw new IllegalStateException(&quot;ID 已分配&quot;);</span>
+        }
+<span class="fc" id="L108">        this.id = id;</span>
+<span class="fc" id="L109">    }</span>
+
+<span class="fc" id="L111">    public Long id() { return id; }</span>
+<span class="fc" id="L112">    public long questionId() { return questionId; }</span>
+<span class="fc" id="L113">    public long sponsorId() { return sponsorId; }</span>
+<span class="fc" id="L114">    public int points() { return points; }</span>
+<span class="fc" id="L115">    public BountyStatus status() { return status; }</span>
+<span class="fc" id="L116">    public Instant createdAt() { return createdAt; }</span>
+<span class="fc" id="L117">    public Instant expiresAt() { return expiresAt; }</span>
+<span class="fc" id="L118">    public Long winnerId() { return winnerId; }</span>
+<span class="fc" id="L119">    public Long answerId() { return answerId; }</span>
+<span class="fc" id="L120">    public Instant closedAt() { return closedAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
