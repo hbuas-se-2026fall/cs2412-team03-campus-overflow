@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarkdownBody.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.domain</a> &gt; <span class="el_source">MarkdownBody.java</span></div><h1>MarkdownBody.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.domain;
+
+import com.campusoverflow.shared.domain.Guard;
+import com.campusoverflow.shared.domain.BusinessRuleException;
+
+/** Markdown 正文。只保存原文；渲染与 XSS 净化在基础设施层完成。 */
+<span class="fc" id="L7">public record MarkdownBody(String value) {</span>
+
+    public static com.campusoverflow.qa.domain.MarkdownBody ofQuestion(String raw) {
+        // 校验问题正文：非空，且长度限制在 20 到 30000 字符之间（指导书 6.3.2）
+        // 注意：请把 IDEA 自动补全提示的 Guard 方法的参数顺序核对一下
+<span class="fc bfc" id="L12" title="All 8 branches covered.">        if (raw == null || raw.isBlank() || raw.codePointCount(0, raw.length()) &lt; 20 || raw.codePointCount(0, raw.length()) &gt; 30000) {</span>
+<span class="fc" id="L13">            throw new BusinessRuleException(&quot;QA-1002&quot;, &quot;问题正文长度必须在 20-30000 字符之间&quot;);</span>
+        }
+<span class="fc" id="L15">        return new com.campusoverflow.qa.domain.MarkdownBody(raw);</span>
+    }
+
+    public static com.campusoverflow.qa.domain.MarkdownBody ofAnswer(String raw) {
+        // 校验回答正文：非空，且长度限制在 10 到 30000 字符之间
+<span class="pc bpc" id="L20" title="1 of 8 branches missed.">        if (raw == null || raw.isBlank() || raw.codePointCount(0, raw.length()) &lt; 10 || raw.codePointCount(0, raw.length()) &gt; 30000) {</span>
+<span class="fc" id="L21">            throw new BusinessRuleException(&quot;QA-1002&quot;, &quot;回答正文长度必须在 10-30000 字符之间&quot;);</span>
+        }
+<span class="fc" id="L23">        return new com.campusoverflow.qa.domain.MarkdownBody(raw);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
