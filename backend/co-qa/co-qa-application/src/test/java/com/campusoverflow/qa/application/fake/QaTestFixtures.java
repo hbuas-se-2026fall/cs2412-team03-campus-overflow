@@ -187,6 +187,11 @@ public final class QaTestFixtures {
         }
 
         @Override
+        public List<UserSummary> findActiveUsers() {
+            return List.copyOf(users.values());
+        }
+
+        @Override
         public Optional<UserSummary> findByDisplayName(String displayName) {
             return users.values().stream().filter(u -> u.displayName().equals(displayName)).findFirst();
         }
