@@ -103,6 +103,27 @@ class CourseServiceTest {
     }
 
     @Test
+    void 加入课程后课程列表角色与我的课程两视图同步反映成员关系() {
+        // #181 契约：join 之后，/courses 的 myRole 与 /courses/mine 必须同时反映新成员关系，
+        // 否则前端「加入后看不己是否已加入」的展示会读到互相矛盾的数据。
+        courses.given(1L, "CS101", "数据结构与算法", "2026秋", TEACHER_ID);
+        courses.given(2L, "CS102", "操作系统", "2026秋", OTHER_TEACHER_ID);
+
+        var before = service.listAll(student(STUDENT_ID));
+        assertThat(before).extracting(CourseView::myRole).containsOnlyNulls();
+        assertThat(service.myCourses(STUDENT_ID)).isEmpty();
+
+        service.join(student(STUDENT_ID), 1L);
+
+        var after = service.listAll(student(STUDENT_ID));
+        assertThat(after).filteredOn(v -> v.id() == 1L).singleElement()
+                .extracting(CourseView::myRole).isEqualTo("STUDENT");
+        assertThat(after).filteredOn(v -> v.id() == 2L).singleElement()
+                .extracting(CourseView::myRole).isNull();
+        assertThat(service.myCourses(STUDENT_ID)).extracting(CourseView::id).containsExactly(1L);
+    }
+
+    @Test
     void 重复加入同一课程时抛ID2005() {
         courses.given(1L, "CS101", "数据结构与算法", "2026秋", TEACHER_ID);
         courses.givenMember(1L, STUDENT_ID, CourseRole.STUDENT);

@@ -10,7 +10,7 @@ public record PageRequest(int page, int size) {
         size = Math.min(Math.max(size, 1), MAX_SIZE);
     }
 
-    public int offset() {
-        return (page - 1) * size;
+    public long offset() {
+        return ((long) page - 1) * size;
     }
 }
