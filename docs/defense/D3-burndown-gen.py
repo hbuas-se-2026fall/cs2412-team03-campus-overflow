@@ -9,6 +9,9 @@ remaining = [int(r["remaining"]) for r in rows]
 
 fig, ax = plt.subplots(figsize=(11, 4.6), dpi=160)
 ax.plot(dates, remaining, marker="o", markersize=3, linewidth=1.6, color="#2563eb")
+ax.plot([1, len(dates) - 1], [38, 0], linestyle="--", linewidth=1.2,
+        color="#9ca3af", label="Ideal (linear, 38 -> 0)")
+ax.legend(loc="upper right", fontsize=8)
 ax.fill_between(range(len(dates)), remaining, alpha=0.12, color="#2563eb")
 ax.set_title("Backlog Burndown - open issues remaining (2026-10-27 to 2026-12-07)")
 ax.set_xlabel("Date (Asia/Shanghai)")
