@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>QuestionQueryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.application.query</a> &gt; <span class="el_source">QuestionQueryService.java</span></div><h1>QuestionQueryService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.application.query;
+
+import com.campusoverflow.identity.api.IdentityApi;
+import com.campusoverflow.identity.api.UserSummary;
+import com.campusoverflow.qa.application.port.ContentRenderer;
+import com.campusoverflow.qa.application.port.QaReadModel;
+import com.campusoverflow.qa.application.port.QuestionListCache;
+import com.campusoverflow.qa.application.port.ViewCounter;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.page.PageRequest;
+import com.campusoverflow.shared.page.PageResult;
+import com.campusoverflow.shared.security.Actor;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 问答查询用例（读路径）。 */
+@Service
+@Transactional(readOnly = true)
+public class QuestionQueryService {
+
+    private static final int EXCERPT_LENGTH = 160;
+
+    private final QaReadModel readModel;
+    private final IdentityApi identity;
+    private final ContentRenderer renderer;
+    private final ViewCounter viewCounter;
+    private final QuestionListCache cache;
+
+    public QuestionQueryService(QaReadModel readModel, IdentityApi identity, ContentRenderer renderer,
+<span class="fc" id="L35">                                ViewCounter viewCounter, QuestionListCache cache) {</span>
+<span class="fc" id="L36">        this.readModel = readModel;</span>
+<span class="fc" id="L37">        this.identity = identity;</span>
+<span class="fc" id="L38">        this.renderer = renderer;</span>
+<span class="fc" id="L39">        this.viewCounter = viewCounter;</span>
+<span class="fc" id="L40">        this.cache = cache;</span>
+<span class="fc" id="L41">    }</span>
+
+    public PageResult&lt;QuestionSummaryView&gt; list(Long courseId, PageRequest page) {
+        // 1. 查缓存
+<span class="fc" id="L45">        var cached = cache.get(courseId, page);</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        if (cached.isPresent()) {</span>
+<span class="fc" id="L47">            return cached.get();</span>
+        }
+
+        // 2. 调用读模型获取分页数据
+<span class="fc" id="L51">        PageResult&lt;QuestionRow&gt; pageResult = readModel.listQuestions(courseId, page);</span>
+
+        // 3. 提取所有作者 ID，批量获取作者信息
+<span class="fc" id="L54">        Set&lt;Long&gt; authorIds = pageResult.items().stream()</span>
+<span class="fc" id="L55">                .map(QuestionRow::authorId)</span>
+<span class="fc" id="L56">                .collect(Collectors.toSet());</span>
+<span class="fc" id="L57">        Map&lt;Long, UserSummary&gt; userMap = identity.findUsers(authorIds);</span>
+
+        // 4. 组装 View 列表
+<span class="fc" id="L60">        List&lt;QuestionSummaryView&gt; views = pageResult.items().stream().map(row -&gt; {</span>
+<span class="fc" id="L61">            UserSummary user = userMap.get(row.authorId());</span>
+<span class="fc" id="L62">            AuthorView authorView = AuthorView.of(row.authorId(), user);</span>
+
+<span class="fc" id="L64">            String excerpt = renderer.toPlainText(row.body(), EXCERPT_LENGTH);</span>
+
+<span class="fc" id="L66">            return new QuestionSummaryView(</span>
+<span class="fc" id="L67">                    row.id(),</span>
+<span class="fc" id="L68">                    row.title(),</span>
+                    excerpt,
+<span class="fc" id="L70">                    row.tags(),</span>
+<span class="fc" id="L71">                    row.courseId(),</span>
+                    authorView,
+<span class="fc" id="L73">                    row.score(),</span>
+<span class="fc" id="L74">                    row.answerCount(),</span>
+<span class="fc" id="L75">                    row.viewCount(),</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">                    row.acceptedAnswerId() != null,</span>
+<span class="fc" id="L77">                    row.createdAt()</span>
+            );
+<span class="fc" id="L79">        }).toList();</span>
+
+<span class="fc" id="L81">        PageResult&lt;QuestionSummaryView&gt; result = new PageResult&lt;&gt;(</span>
+<span class="fc" id="L82">                views, pageResult.total(), pageResult.page(), pageResult.size()</span>
+        );
+
+        // 5. 写入缓存
+<span class="fc" id="L86">        cache.put(courseId, page, result);</span>
+
+<span class="fc" id="L88">        return result;</span>
+    }
+
+    public QuestionDetailView detail(long questionId, Actor actorOrNull) {
+        // 1. 查详情
+<span class="fc" id="L93">        QuestionRow row = readModel.findQuestion(questionId)</span>
+<span class="fc" id="L94">                .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在或已删除&quot;));</span>
+
+        // 2. 增加浏览量
+<span class="fc" id="L97">        viewCounter.increment(questionId);</span>
+
+        // 3. 查作者
+<span class="fc" id="L100">        UserSummary user = identity.findUser(row.authorId()).orElse(null);</span>
+<span class="fc" id="L101">        AuthorView authorView = AuthorView.of(row.authorId(), user);</span>
+
+        // 4. 查回答列表
+<span class="fc" id="L104">        List&lt;AnswerRow&gt; answerRows = readModel.findAnswers(questionId);</span>
+
+        // 5. 查投票状态（如果有用户登录）
+<span class="fc" id="L107">        Map&lt;String, Integer&gt; myVotes = Collections.emptyMap();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        if (actorOrNull != null) {</span>
+<span class="fc" id="L109">            List&lt;Long&gt; answerIds = answerRows.stream().map(AnswerRow::id).toList();</span>
+<span class="fc" id="L110">            myVotes = readModel.findMyVotes(actorOrNull.userId(), questionId, answerIds);</span>
+        }
+<span class="fc" id="L112">        final Map&lt;String, Integer&gt; finalMyVotes = myVotes;</span>
+
+        // 组装回答列表 (这里沿用之前的逻辑，用到了安全的 Renderer)
+<span class="fc" id="L115">        List&lt;AnswerView&gt; answers = answerRows.stream().map(ans -&gt; {</span>
+<span class="fc" id="L116">            AuthorView ansAuthor = AuthorView.of(ans.authorId(), identity.findUser(ans.authorId()).orElse(null));</span>
+<span class="fc" id="L117">            String bodyHtml = renderer.toSafeHtml(ans.body());</span>
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">            boolean accepted = row.acceptedAnswerId() != null &amp;&amp; row.acceptedAnswerId().equals(ans.id());</span>
+
+<span class="fc" id="L120">            AuthorView endorsedByView = null;</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            if (ans.endorsedBy() != null) {</span>
+<span class="fc" id="L122">                endorsedByView = AuthorView.of(ans.endorsedBy(), identity.findUser(ans.endorsedBy()).orElse(null));</span>
+            }
+
+<span class="fc" id="L125">            int ansMyVote = finalMyVotes.getOrDefault(&quot;ANSWER:&quot; + ans.id(), 0);</span>
+<span class="pc bpc" id="L126" title="1 of 4 branches missed.">            boolean canEditAns = actorOrNull != null &amp;&amp; actorOrNull.userId() == ans.authorId();</span>
+
+<span class="fc" id="L128">            return new AnswerView(</span>
+<span class="fc" id="L129">                    ans.id(), ans.body(), bodyHtml, ansAuthor, ans.score(),</span>
+                    accepted, endorsedByView, ansMyVote, canEditAns,
+<span class="fc" id="L131">                    ans.createdAt(), ans.updatedAt(), List.of()</span>
+            );
+<span class="fc" id="L133">        }).toList();</span>
+
+        // ================= 下面是针对 QuestionDetailView 源码的组装 =================
+
+        // 6. 构造 CourseRefView (假设如果没有课程关联，就传 null)
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        CourseRefView courseRef = row.courseId() != null ? new CourseRefView(row.courseId(), &quot;课程名&quot;, &quot;2026&quot;) : null;</span>
+        // (注意：如果 CourseRefView 构造参数报错，按 Alt+Enter 看看它需要什么)
+
+        // 7. 构造 PermissionsView
+        // 简单逻辑：作者能编辑/删除；如果只有作者能采纳，按需调整
+<span class="fc bfc" id="L143" title="All 4 branches covered.">        boolean isAuthor = actorOrNull != null &amp;&amp; actorOrNull.userId() == row.authorId();</span>
+<span class="fc bfc" id="L144" title="All 4 branches covered.">        PermissionsView permissions = new PermissionsView(</span>
+                isAuthor, // canEdit
+                isAuthor, // canDelete
+<span class="pc bpc" id="L147" title="1 of 4 branches missed.">                isAuthor || (actorOrNull != null &amp;&amp; actorOrNull.role().name().equals(&quot;TEACHER&quot;)), // canAccept</span>
+                actorOrNull != null // canVote
+        );
+        // (注意：按 Alt+Enter 看看 PermissionsView 的构造器到底需要几个 boolean)
+
+        // 8. 查评论列表 (如果你们还没写查评论逻辑，先用空列表占位)
+<span class="fc" id="L153">        List&lt;CommentView&gt; comments = List.of();</span>
+        // (如果 readModel 有 findComments 可以换成查库)
+
+        // 9. 当前用户对问题的投票
+<span class="fc" id="L157">        int myVoteOnQuestion = finalMyVotes.getOrDefault(&quot;QUESTION:&quot; + questionId, 0);</span>
+
+        // 10. 最终组装 (严格按照你发的 record 字段顺序)
+<span class="fc" id="L160">        return new QuestionDetailView(</span>
+<span class="fc" id="L161">                row.id(),</span>
+<span class="fc" id="L162">                row.title(),</span>
+<span class="fc" id="L163">                row.body(),</span>
+<span class="fc" id="L164">                renderer.toSafeHtml(row.body()),</span>
+<span class="fc" id="L165">                row.tags(),</span>
+                courseRef,               // 对应 CourseRefView course
+                authorView,
+<span class="fc" id="L168">                row.score(),</span>
+<span class="fc" id="L169">                row.answerCount(),</span>
+<span class="fc" id="L170">                row.viewCount(),</span>
+<span class="fc" id="L171">                row.acceptedAnswerId(),  // 对应 Long acceptedAnswerId</span>
+                myVoteOnQuestion,        // 对应 int myVote
+<span class="fc" id="L173">                row.createdAt(),</span>
+<span class="fc" id="L174">                row.updatedAt(),         // 对应 Instant updatedAt</span>
+                permissions,             // 对应 PermissionsView
+                comments,                // 对应 List&lt;CommentView&gt;
+                answers                  // 对应 List&lt;AnswerView&gt;
+        );
+    }
+
+    public List&lt;TagView&gt; popularTags(int limit) {
+<span class="fc" id="L182">        int safeLimit = Math.max(1, Math.min(limit, 50));</span>
+<span class="fc" id="L183">        return readModel.popularTags(safeLimit);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
