@@ -58,8 +58,17 @@ public class LeaderboardService {
     }
 
     /**
-     * 周/月/学期榜返回前 N 名；{@code ALL} 返回全部活跃用户并将缺省声誉补为 0 分。
-     * 负分不展示，名次在过滤之后重排，保证「第 1 名」一定是可见的第一条。
+     * 排行榜前 N 名。四个周期口径一致：
+     * <ul>
+     *   <li><b>包含活跃的 0 分用户</b>——只在有过声誉变化时才写 ZSET，若仅读 ZSET，
+     *       从没赚过分的新用户会整块消失，榜单看起来像「没活跃过的人不存在」；</li>
+     *   <li><b>0 分保留、负分隐藏</b>；</li>
+     *   <li><b>同分按 userId 升序</b>，保证分页与断言稳定。</li>
+     * </ul>
+     * 名次在过滤之后重排，保证「第 1 名」一定是可见的第一条。
+     *
+     * <p>周期榜仍以 {@code limit} 为上界（{@code ALL} 返回全部活跃用户），
+     * 但补齐 0 分用户不能先截断——否则 ZSET 里的前 N 名会挤掉本该上榜的 0 分用户。
      */
     @Transactional(readOnly = true)
     public List<LeaderboardEntryView> top(LeaderboardPeriod period, int limit) {
@@ -67,22 +76,22 @@ public class LeaderboardService {
             return List.of();
         }
         int size = period == LeaderboardPeriod.ALL ? Integer.MAX_VALUE : Math.min(limit, MAX_LIMIT);
-        List<UserSummary> activeUsers = period == LeaderboardPeriod.ALL ? identity.findActiveUsers() : List.of();
-        List<LeaderboardStore.Entry> entries = period == LeaderboardPeriod.ALL
-                ? totalBoard(size, activeUsers)
-                : store.top(period, clock.instant(), size);
+        List<UserSummary> activeUsers = identity.findActiveUsers();
 
-        List<LeaderboardStore.Entry> ranked = entries.stream()
-                .filter(e -> e.score() > 0 || (period == LeaderboardPeriod.ALL && e.score() == 0))
-                .toList();
+        List<LeaderboardStore.Entry> ranked = period == LeaderboardPeriod.ALL
+                ? totalBoard(size, activeUsers)
+                : periodBoard(period, size, activeUsers).stream()
+                        .filter(e -> e.score() >= 0)
+                        .sorted(BY_SCORE_DESC_THEN_USER_ID)
+                        .limit(size)
+                        .toList();
         if (ranked.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, UserSummary> users = period == LeaderboardPeriod.ALL
-                ? activeUsers.stream().collect(java.util.stream.Collectors.toMap(
-                        UserSummary::id, user -> user, (first, ignored) -> first))
-                : identity.findUsers(ranked.stream().map(LeaderboardStore.Entry::userId).distinct().toList());
+        Map<Long, UserSummary> users = activeUsers.stream().collect(java.util.stream.Collectors.toMap(
+                UserSummary::id, user -> user, (first, ignored) -> first));
+        users.putAll(identity.findUsers(ranked.stream().map(LeaderboardStore.Entry::userId).distinct().toList()));
         List<LeaderboardEntryView> views = new ArrayList<>(ranked.size());
         for (int i = 0; i < ranked.size(); i++) {
             LeaderboardStore.Entry entry = ranked.get(i);
@@ -95,7 +104,38 @@ public class LeaderboardService {
         return List.copyOf(views);
     }
 
-    /** 总榜：返回所有活跃用户；分批读取账户分数，无账户记录者按 0 分参与稳定排序。 */
+    /** 同分按 userId 升序，避免依赖 ZSET/Map 的遍历顺序。 */
+    private static final Comparator<LeaderboardStore.Entry> BY_SCORE_DESC_THEN_USER_ID =
+            Comparator.comparingLong(LeaderboardStore.Entry::score).reversed()
+                    .thenComparingLong(LeaderboardStore.Entry::userId);
+
+    /**
+     * 周期榜 = ZSET 里有过声誉变化的用户 ∪ 全部活跃用户（缺省 0 分）。
+     *
+     * <p>ZSET 只存「发生过事件」的人，所以必须并上活跃用户集合才能让 0 分新用户上榜。
+     * 但也不能为了补齐就 {@code ZRANGE 0 -1} 全量扫——这里只需要「能进前 size 名」的
+     * ZSET 成员：0 分用户全部排在正分之后，因此 ZSET 里取前 size 个正分成员就足够；
+     * 取不到那么多说明已覆盖所有会排进榜内的正分条目。
+     */
+    private List<LeaderboardStore.Entry> periodBoard(LeaderboardPeriod period, int size,
+                                                     List<UserSummary> activeUsers) {
+        Map<Long, Long> scores = new HashMap<>();
+        for (UserSummary user : activeUsers) {
+            scores.put(user.id(), 0L);
+        }
+        // ZSET 里可能还有已注销/禁用用户：他们按真实分数照常参与排名。
+        for (LeaderboardStore.Entry entry : store.top(period, clock.instant(), size)) {
+            scores.put(entry.userId(), entry.score());
+        }
+        return scores.entrySet().stream()
+                .map(e -> new LeaderboardStore.Entry(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    /**
+     * 总榜：返回所有活跃用户；分批读取账户分数，无账户记录者按 0 分参与稳定排序。
+     * 0 分保留、负分隐藏——负分同样不能因为「账户存在」就混进榜单。
+     */
     private List<LeaderboardStore.Entry> totalBoard(int size, List<UserSummary> activeUsers) {
         List<Long> userIds = activeUsers.stream().map(UserSummary::id).toList();
         Map<Long, Integer> scores = new HashMap<>();
@@ -106,8 +146,8 @@ public class LeaderboardService {
         }
         return activeUsers.stream()
                 .map(user -> new LeaderboardStore.Entry(user.id(), scores.getOrDefault(user.id(), 0)))
-                .sorted(Comparator.comparingLong(LeaderboardStore.Entry::score).reversed()
-                        .thenComparingLong(LeaderboardStore.Entry::userId))
+                .filter(e -> e.score() >= 0)
+                .sorted(BY_SCORE_DESC_THEN_USER_ID)
                 .limit(size)
                 .toList();
     }
