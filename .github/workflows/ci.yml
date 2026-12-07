@@ -113,7 +113,7 @@ jobs:
             if [ -s "$dir/target/jacoco.exec" ]; then
               continue
             fi
-            if [ -f "$DEBT" ] && grep -qE "^\s+${rel}:" "$DEBT"; then
+            if [ -f "$DEBT" ] && grep -qE "^[[:space:]]+${rel}:" "$DEBT"; then
               echo "::warning::$rel 无 jacoco.exec，已登记在 $DEBT 作为已知欠账"
             else
               echo "::error::$rel 有生产代码但没有 jacoco.exec：该模块完全在覆盖率门禁之外，且未登记欠账"
