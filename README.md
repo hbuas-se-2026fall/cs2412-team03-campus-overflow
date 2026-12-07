@@ -109,13 +109,13 @@ cd ../frontend && npm install && npm run dev      # http://localhost:5173
 | 项目 | 要求 | 自检命令 |
 | --- | --- | --- |
 | 单元测试 | 全部通过 | `mvn test` |
-| 领域覆盖率 | ≥ 70%（门禁已默认开启） | `mvn verify` |
+| 领域覆盖率 | ≥ 75%（门禁已默认开启） | `mvn verify` |
 | 架构约束 | ArchUnit 全过 | `mvn test -pl co-bootstrap -Dtest=ArchitectureTest` |
 | 集成测试 | 端到端通过 | `mvn verify`（需 Docker，无 Docker 时整类跳过） |
 | 前端 | 类型检查与构建通过 | `cd frontend && npm run typecheck && npm run build` |
 | 骨架检查 | 每次 PR 必绿 | GitHub Actions `skeleton-check` |
 
-覆盖率门槛写在 `backend/pom.xml` 的 `domain.coverage.minimum`（当前 `0.70`），经父 POM 的 `check-all-modules` 继承到全部 27 个模块。**当前 27 个模块全部生效、无任何豁免**（历史上曾用 `jacoco.check.skip` 显式登记一处，已在 PR #100 解除）；**不允许用命令行 `-D` 参数绕过**。
+覆盖率门槛写在 `backend/pom.xml` 的 `domain.coverage.minimum`（当前 `0.75`），经父 POM 的 `check-all-modules` 继承到全部 27 个模块。**当前 27 个模块全部生效、无任何豁免**（历史上曾用 `jacoco.check.skip` 显式登记一处，已在 PR #100 解除）；**不允许用命令行 `-D` 参数绕过**。
 
 ## 流水线一览
 
