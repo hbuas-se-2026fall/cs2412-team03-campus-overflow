@@ -17,7 +17,10 @@ modules:
   co-discovery/co-discovery-infrastructure: "359 行"
   co-discovery/co-discovery-interfaces: "94 行"
   co-identity/co-identity-api: "33 行，仅接口"
-  co-identity/co-identity-infrastructure: "542 行，含登录限流 RedisLoginThrottle"
+  # co-identity/co-identity-infrastructure —— 2026-12-07 已清账，移出清单：
+  # 补了 FieldEncryptorTest(14) + UserRepositoryAdapterTest(11) + CourseRepositoryAdapterTest(9)
+  # + RedisLoginThrottleTest(8) + SecurityComponentsTest(8) 共 50 例，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   co-identity/co-identity-interfaces: "259 行，含 AuthController"
   co-qa/co-qa-api: "69 行，仅接口"
   co-qa/co-qa-infrastructure: "735 行，待补（#194 只覆盖了缓存/持久化/渲染三个 adapter）"
