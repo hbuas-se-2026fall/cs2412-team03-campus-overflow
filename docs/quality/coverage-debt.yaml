@@ -38,4 +38,6 @@ modules:
   # co-reputation/co-reputation-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 RedisLeaderboardStoreTest(9 例) + ReputationPersistenceAdapterTest(20 例)，
   # 该模块门禁已通过（All coverage checks have been met.），重新被 0.75 覆盖。
-  co-reputation/co-reputation-interfaces: "129 行，含 LeaderboardController"
+  # co-reputation/co-reputation-interfaces —— 2026-12-07 已清账，移出清单：
+  # 补了 ReputationControllersTest(11)，
+  # 该模块门禁已通过（All coverage checks have been met.）。
