@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MentionParser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.notification</a> &gt; <span class="el_source">MentionParser.java</span></div><h1>MentionParser.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.notification;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** 解析评论中的 @昵称（昵称不含空格与 @，长度 2–20）。每条评论最多提醒 5 人，防止滥用。 */
+public final class MentionParser {
+
+<span class="fc" id="L11">    private static final Pattern MENTION = Pattern.compile(&quot;@([^\\s@，。,.!?！？:：;；、]{2,20})&quot;);</span>
+    public static final int MAX_MENTIONS = 5;
+
+    private MentionParser() {
+    }
+
+    /** 按出现顺序返回去重后的昵称，最多 MAX_MENTIONS 个（超出的直接丢弃，不报错）。 */
+    public static Set&lt;String&gt; extract(String text) {
+<span class="fc bfc" id="L19" title="All 4 branches covered.">        if (text == null || text.isBlank()) {</span>
+<span class="fc" id="L20">            return Set.of();</span>
+        }
+<span class="fc" id="L22">        Set&lt;String&gt; mentions = new LinkedHashSet&lt;&gt;();</span>
+<span class="fc" id="L23">        Matcher matcher = MENTION.matcher(text);</span>
+<span class="fc bfc" id="L24" title="All 4 branches covered.">        while (mentions.size() &lt; MAX_MENTIONS &amp;&amp; matcher.find()) {</span>
+<span class="fc" id="L25">            mentions.add(matcher.group(1));</span>
+        }
+<span class="fc" id="L27">        return mentions;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
