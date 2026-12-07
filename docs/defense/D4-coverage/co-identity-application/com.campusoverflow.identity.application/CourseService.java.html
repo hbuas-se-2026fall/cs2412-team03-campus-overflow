@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CourseService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Identity 身份与认证 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.identity.application</a> &gt; <span class="el_source">CourseService.java</span></div><h1>CourseService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.identity.application;
+
+import com.campusoverflow.identity.domain.Course;
+import com.campusoverflow.identity.domain.CourseMember;
+import com.campusoverflow.identity.domain.CourseRepository;
+import com.campusoverflow.identity.domain.CourseRole;
+import com.campusoverflow.identity.domain.User;
+import com.campusoverflow.identity.domain.UserRepository;
+import com.campusoverflow.shared.domain.ConflictException;
+import com.campusoverflow.shared.domain.ForbiddenException;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 用例：课程与课程成员管理。 */
+@Service
+public class CourseService {
+
+    private final CourseRepository courses;
+    private final UserRepository users;
+    private final Clock clock;
+
+<span class="fc" id="L29">    public CourseService(CourseRepository courses, UserRepository users, Clock clock) {</span>
+<span class="fc" id="L30">        this.courses = courses;</span>
+<span class="fc" id="L31">        this.users = users;</span>
+<span class="fc" id="L32">        this.clock = clock;</span>
+<span class="fc" id="L33">    }</span>
+
+    @Transactional
+    public long create(Actor actor, CreateCourseCommand cmd) {
+<span class="fc" id="L37">        Course course = Course.create(actor, cmd.code(), cmd.name(), cmd.term(), clock.instant());</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (courses.existsByCodeAndTerm(course.code(), course.term())) {</span>
+<span class="fc" id="L39">            throw new ConflictException(&quot;ID-2004&quot;, &quot;该学期已存在同代码课程&quot;);</span>
+        }
+<span class="fc" id="L41">        Course saved = courses.save(course);</span>
+<span class="fc" id="L42">        courses.saveMember(CourseMember.teacher(saved.id(), actor.userId(), clock.instant()));</span>
+<span class="fc" id="L43">        return saved.id();</span>
+    }
+
+    @Transactional
+    public void join(Actor actor, long courseId) {
+<span class="fc" id="L48">        loadCourse(courseId);</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        if (courses.findMember(courseId, actor.userId()).isPresent()) {</span>
+<span class="fc" id="L50">            throw new ConflictException(&quot;ID-2005&quot;, &quot;你已加入该课程&quot;);</span>
+        }
+<span class="fc" id="L52">        courses.saveMember(CourseMember.student(courseId, actor.userId(), clock.instant()));</span>
+<span class="fc" id="L53">    }</span>
+
+    /** 课程教师或管理员调整成员角色（例如任命助教）。 */
+    @Transactional
+    public void assignRole(Actor actor, long courseId, long userId, CourseRole role) {
+<span class="fc" id="L58">        Course course = loadCourse(courseId);</span>
+<span class="fc bfc" id="L59" title="All 4 branches covered.">        if (!actor.isAdmin() &amp;&amp; course.teacherId() != actor.userId()) {</span>
+<span class="fc" id="L60">            throw new ForbiddenException(&quot;ID-3003&quot;, &quot;只有课程教师或管理员可以调整成员角色&quot;);</span>
+        }
+<span class="fc" id="L62">        CourseMember member = courses.findMember(courseId, userId)</span>
+<span class="fc" id="L63">                .orElseThrow(() -&gt; new NotFoundException(&quot;ID-4003&quot;, &quot;该用户不是课程成员&quot;));</span>
+<span class="fc" id="L64">        member.changeRole(role);</span>
+<span class="fc" id="L65">        courses.saveMember(member);</span>
+<span class="fc" id="L66">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;CourseView&gt; listAll(Actor actorOrNull) {
+<span class="fc" id="L70">        List&lt;Course&gt; all = courses.findAll();</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        Map&lt;Long, CourseRole&gt; mine = actorOrNull == null ? Map.of()</span>
+<span class="fc" id="L72">                : courses.findMembershipsOfUser(actorOrNull.userId()).stream()</span>
+<span class="fc" id="L73">                        .collect(Collectors.toMap(CourseMember::courseId, CourseMember::role));</span>
+<span class="fc" id="L74">        return toViews(all, mine);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;CourseView&gt; myCourses(long userId) {
+<span class="fc" id="L79">        Map&lt;Long, CourseRole&gt; mine = courses.findMembershipsOfUser(userId).stream()</span>
+<span class="fc" id="L80">                .collect(Collectors.toMap(CourseMember::courseId, CourseMember::role));</span>
+<span class="fc" id="L81">        List&lt;Course&gt; list = courses.findAll().stream().filter(c -&gt; mine.containsKey(c.id())).toList();</span>
+<span class="fc" id="L82">        return toViews(list, mine);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;CourseMemberView&gt; members(long courseId) {
+<span class="fc" id="L87">        loadCourse(courseId);</span>
+<span class="fc" id="L88">        List&lt;CourseMember&gt; members = courses.findMembers(courseId);</span>
+<span class="fc" id="L89">        Map&lt;Long, User&gt; byId = users.findAllById(members.stream().map(CourseMember::userId).toList()).stream()</span>
+<span class="fc" id="L90">                .collect(Collectors.toMap(User::id, Function.identity()));</span>
+<span class="fc" id="L91">        return members.stream()</span>
+<span class="fc" id="L92">                .map(m -&gt; new CourseMemberView(m.userId(),</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">                        byId.containsKey(m.userId()) ? byId.get(m.userId()).displayName() : &quot;未知用户&quot;, m.role()))</span>
+<span class="fc" id="L94">                .toList();</span>
+    }
+
+    private List&lt;CourseView&gt; toViews(List&lt;Course&gt; list, Map&lt;Long, CourseRole&gt; mine) {
+<span class="fc" id="L98">        Map&lt;Long, String&gt; teacherNames = users.findAllById(list.stream().map(Course::teacherId).distinct().toList())</span>
+<span class="fc" id="L99">                .stream().collect(Collectors.toMap(User::id, User::displayName));</span>
+<span class="fc" id="L100">        return list.stream()</span>
+<span class="fc" id="L101">                .map(c -&gt; new CourseView(c.id(), c.code(), c.name(), c.term(), c.teacherId(),</span>
+<span class="fc" id="L102">                        teacherNames.getOrDefault(c.teacherId(), &quot;—&quot;),</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">                        mine.containsKey(c.id()) ? mine.get(c.id()).name() : null))</span>
+<span class="fc" id="L104">                .toList();</span>
+    }
+
+    private Course loadCourse(long courseId) {
+<span class="fc" id="L108">        return courses.findById(courseId).orElseThrow(() -&gt; new NotFoundException(&quot;ID-4002&quot;, &quot;课程不存在&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
