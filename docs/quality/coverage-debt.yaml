@@ -21,7 +21,9 @@ modules:
   # 补了 FieldEncryptorTest(14) + UserRepositoryAdapterTest(11) + CourseRepositoryAdapterTest(9)
   # + RedisLoginThrottleTest(8) + SecurityComponentsTest(8) 共 50 例，
   # 该模块门禁已通过（All coverage checks have been met.）。
-  co-identity/co-identity-interfaces: "259 行，含 AuthController"
+  # co-identity/co-identity-interfaces —— 2026-12-07 已清账，移出清单：
+  # 补了 AuthControllerTest(11) + CourseAndAdminControllerTest(12) 共 23 例，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   co-qa/co-qa-api: "69 行，仅接口"
   co-qa/co-qa-infrastructure: "735 行，待补（#194 的测试仍在未合并分支上，develop 上该目录无 src/test）"
   # co-qa/co-qa-interfaces —— 2026-12-07 已清账，移出清单：
