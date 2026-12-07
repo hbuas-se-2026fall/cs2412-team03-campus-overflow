@@ -92,17 +92,35 @@ jobs:
       # 集成测试交给阶段 4（有 Docker 且允许失败），本步骤跳过 IT，让门禁只依据
       # 单元测试的真实覆盖率；-DskipITs 是 failsafe 的标准开关，与覆盖率阈值无关。
       # 关键：jacoco:check 找不到 jacoco.exec 时会静默跳过并打印
-      # "All coverage checks have been met."，所以必须额外断言关键模块的 exec 确实生成，
+      # "All coverage checks have been met."，所以必须额外断言 exec 确实生成，
       # 否则单测哪天被移出 CI，门禁会悄悄失效而不报错。
+      #
+      # 2026-12-07 修正：原先这里只硬编码断言 3 个模块，实测有 12 个模块因零测试
+      # 而完全没有 exec、被静默跳过（合计 2,979 行生产代码在门禁之外）。
+      # 现在改为遍历全部模块，并读 docs/quality/coverage-debt.yaml 里的已知欠账：
+      #   在清单里 → 允许暂时没有 exec（技术债，白纸黑字登记）
+      #   不在清单里 → 必须有 exec，否则失败
+      # 这样新增模块或删除测试都会立刻变红，而不再悄悄溜过去。
       - name: 全后端覆盖率门禁
         run: |
           mvn -B -f backend/pom.xml verify -DskipITs=true
-          for module in co-shared-kernel co-qa/co-qa-domain co-bootstrap; do
-            test -s "backend/$module/target/jacoco.exec" || {
-              echo "::error::backend/$module/target/jacoco.exec 缺失或为空：单测未真正执行，覆盖率门禁会静默跳过"
-              exit 1
-            }
-          done
+          DEBT=docs/quality/coverage-debt.yaml
+          fail=0
+          while IFS= read -r dir; do
+            rel=${dir#backend/}
+            # 只检查有生产代码的模块
+            [ -d "$dir/src/main/java" ] || continue
+            if [ -s "$dir/target/jacoco.exec" ]; then
+              continue
+            fi
+            if [ -f "$DEBT" ] && grep -qE "^\s+${rel}:" "$DEBT"; then
+              echo "::warning::$rel 无 jacoco.exec，已登记在 $DEBT 作为已知欠账"
+            else
+              echo "::error::$rel 有生产代码但没有 jacoco.exec：该模块完全在覆盖率门禁之外，且未登记欠账"
+              fail=1
+            fi
+          done < <(find backend -name pom.xml -not -path "*/target/*" -printf '%h\n' | sort)
+          exit $fail
 
       # 阶段 3：架构适应度函数（ArchUnit：FF-1~FF-6）
       # 只筛选 ArchitectureTest 跑，加 -Djacoco.skip=true 是为了别让这一次"只有一个测试"的运行

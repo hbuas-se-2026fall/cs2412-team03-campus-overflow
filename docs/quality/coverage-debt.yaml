@@ -1,0 +1,27 @@
+# 覆盖率门禁欠账清单（coverage debt）
+#
+# 用途：ci.yml 阶段 2b 用它判断「某个模块没有 jacoco.exec」是否可以接受。
+#
+# 背景：根 POM 的 jacoco:check 只对生成 jacoco.exec 的模块生效。零测试的模块
+# 不产生 exec，JaCoCo 会静默跳过并照样打印 "All coverage checks have been met."，
+# 也就是「门禁说通过、其实没检查」。本清单把这类模块显式登记下来：
+#   - 在清单里 → 允许暂时没有 exec（已知技术债，有据可查）
+#   - 不在清单里 → 必须产出 exec，否则 CI 直接失败
+# 这样新增模块或删掉测试都会立刻变红，而不再是悄悄溜过去。
+#
+# 清账方式：给该模块补测试，让它产出 exec 并通过 0.75，然后从这里删掉一行。
+
+# 格式：模块相对 backend/ 的路径 | 生产代码行数 | 备注
+modules:
+  co-discovery/co-discovery-api: "5 行，仅接口"
+  co-discovery/co-discovery-infrastructure: "359 行"
+  co-discovery/co-discovery-interfaces: "94 行"
+  co-identity/co-identity-api: "33 行，仅接口"
+  co-identity/co-identity-infrastructure: "542 行，含登录限流 RedisLoginThrottle"
+  co-identity/co-identity-interfaces: "259 行，含 AuthController"
+  co-qa/co-qa-api: "69 行，仅接口"
+  co-qa/co-qa-infrastructure: "735 行，待补（#194 只覆盖了缓存/持久化/渲染三个 adapter）"
+  co-qa/co-qa-interfaces: "242 行"
+  co-reputation/co-reputation-api: "42 行，仅接口"
+  co-reputation/co-reputation-infrastructure: "470 行，含 RedisLeaderboardStore"
+  co-reputation/co-reputation-interfaces: "129 行，含 LeaderboardController"
