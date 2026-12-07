@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AcademicTerm.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.domain</a> &gt; <span class="el_source">AcademicTerm.java</span></div><h1>AcademicTerm.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.IsoFields;
+
+/**
+ * 排行榜周期键。学期划分（可按学校校历调整）：2–7 月为春季学期，8–12 月与次年 1 月为秋季学期。
+ */
+public final class AcademicTerm {
+
+<span class="fc" id="L13">    public static final ZoneId CAMPUS_ZONE = ZoneId.of(&quot;Asia/Shanghai&quot;);</span>
+
+    private AcademicTerm() {
+    }
+
+    /** 学期键：2–7 月为春季，8–12 月与次年 1 月为秋季；1 月归属上一自然年的秋季。 */
+    public static String termKey(Instant at) {
+<span class="fc" id="L20">        LocalDate date = at.atZone(CAMPUS_ZONE).toLocalDate();</span>
+<span class="fc" id="L21">        int month = date.getMonthValue();</span>
+<span class="fc bfc" id="L22" title="All 4 branches covered.">        if (month &gt;= 2 &amp;&amp; month &lt;= 7) {</span>
+<span class="fc" id="L23">            return date.getYear() + &quot;-SPRING&quot;;</span>
+        }
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        int fallYear = month == 1 ? date.getYear() - 1 : date.getYear();</span>
+<span class="fc" id="L26">        return fallYear + &quot;-FALL&quot;;</span>
+    }
+
+    /** 周键：ISO-8601 周，形如 2026-W41。 */
+    public static String weekKey(Instant at) {
+<span class="fc" id="L31">        LocalDate date = at.atZone(CAMPUS_ZONE).toLocalDate();</span>
+<span class="fc" id="L32">        int year = date.get(IsoFields.WEEK_BASED_YEAR);</span>
+<span class="fc" id="L33">        int week = date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);</span>
+<span class="fc" id="L34">        return String.format(&quot;%d-W%02d&quot;, year, week);</span>
+    }
+
+    /** 月键：形如 2026-10。 */
+    public static String monthKey(Instant at) {
+<span class="fc" id="L39">        LocalDate date = at.atZone(CAMPUS_ZONE).toLocalDate();</span>
+<span class="fc" id="L40">        return String.format(&quot;%d-%02d&quot;, date.getYear(), date.getMonthValue());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
