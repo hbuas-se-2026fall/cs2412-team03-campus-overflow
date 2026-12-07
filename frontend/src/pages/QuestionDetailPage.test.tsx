@@ -292,4 +292,21 @@ describe('QuestionDetailPage', () => {
     // 因为积分默认是 50，能通过校验；截止日期为空，会触发日期必填的拦截
     expect(await screen.findByText('请选择截止时间')).toBeInTheDocument();
   });
+
+  it('投票失败时只做行内提示，不把整页换成「目标不存在」', async () => {
+    apiMock.vote.mockRejectedValue(new Error('操作太频繁'));
+    renderPage();
+    await screen.findByRole('heading', { name: '红黑树插入失衡怎么调整' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: '▲' })[0]);
+
+    expect(await screen.findByText('操作太频繁')).toBeInTheDocument();
+    // 关键断言：操作失败绝不能触发整页兜底，否则用户会丢掉当前页面
+    expect(
+      screen.queryByText('目标不存在或已被删除')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '红黑树插入失衡怎么调整' })
+    ).toBeInTheDocument();
+  });
 });

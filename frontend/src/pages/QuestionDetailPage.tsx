@@ -13,7 +13,10 @@ export function QuestionDetailPage() {
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [related, setRelated] = useState<{ id: number; title: string }[]>([]);
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
+  // 详情加载失败（404/网络）与操作失败（投票/采纳/删除等）必须分开：
+  // 前者才允许把整页换成「目标不存在」，后者只在本页做行内提示。
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   // 悬赏弹窗状态
   const [isBountyOpen, setIsBountyOpen] = useState(false);
@@ -21,7 +24,13 @@ export function QuestionDetailPage() {
   const [bountyForm] = Form.useForm();
 
   const load = useCallback(() => {
-    api.question(questionId).then(setQ).catch((e) => setError(e.message));
+    api
+      .question(questionId)
+      .then((d) => {
+        setQ(d);
+        setLoadError('');
+      })
+      .catch((e) => setLoadError(e.message));
   }, [questionId]);
 
   useEffect(() => {
@@ -29,7 +38,13 @@ export function QuestionDetailPage() {
     api.related(questionId).then(setRelated).catch(() => undefined);
   }, [load, questionId]);
 
-  const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(e.message));
+  const act = (fn: () => Promise<unknown>) =>
+    fn()
+      .then(() => {
+        setActionError('');
+        load();
+      })
+      .catch((e) => setActionError(e.message));
 
   // 处理悬赏提交（已按 QA 要求修改为按日历天计算）
   const handleBountySubmit = async () => {
@@ -49,8 +64,9 @@ export function QuestionDetailPage() {
       load();
     } catch (err: any) {
       if (err?.errorFields) {
-        // 表单校验失败
+        // 表单校验失败，交给 Form 自己展示
       } else {
+        // 悬赏提交失败只做行内/提示，不能写进 loadError，否则整页会被换掉
         message.error(err?.message || '发起悬赏失败，请重试');
       }
     } finally {
@@ -58,8 +74,8 @@ export function QuestionDetailPage() {
     }
   };
 
-  // 目标不存在的错误兜底（来自 develop 分支）
-  if (error) {
+  // 1. 只有详情本身加载失败（例如 404）才整页兜底；操作失败不走这里。
+  if (loadError) {
     return (
       <div className="form-page" style={{ textAlign: 'center', marginTop: '50px' }}>
         <h2 style={{ color: 'var(--danger)' }}>目标不存在或已被删除</h2>
@@ -151,7 +167,12 @@ export function QuestionDetailPage() {
               setDraft('');
             })}>提交回答</button>
           </section>
-        ) : <p className="muted"><Link to="/login">登录</Link>后可以回答与投票。</p>}
+        ) : (
+          <p className="muted">
+            <Link to="/login">登录</Link>后可以回答与投票。
+          </p>
+        )}
+        {actionError && <p className="error">{actionError}</p>}
       </article>
 
       <aside>
