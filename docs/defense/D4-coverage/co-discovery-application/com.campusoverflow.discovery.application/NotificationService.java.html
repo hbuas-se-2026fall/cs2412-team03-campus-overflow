@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.application</a> &gt; <span class="el_source">NotificationService.java</span></div><h1>NotificationService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.application;
+
+import com.campusoverflow.discovery.domain.notification.Notification;
+import com.campusoverflow.discovery.domain.notification.NotificationRepository;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.page.PageRequest;
+import com.campusoverflow.shared.page.PageResult;
+import com.campusoverflow.shared.security.Actor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 用例：通知中心（列表、未读数、已读）。 */
+@Service
+public class NotificationService {
+
+    private final NotificationRepository notifications;
+
+<span class="fc" id="L18">    public NotificationService(NotificationRepository notifications) {</span>
+<span class="fc" id="L19">        this.notifications = notifications;</span>
+<span class="fc" id="L20">    }</span>
+
+    @Transactional(readOnly = true)
+    public PageResult&lt;NotificationView&gt; list(Actor actor, PageRequest page) {
+<span class="fc" id="L24">        return notifications.findByRecipient(actor.userId(), page).map(NotificationService::toView);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public long unreadCount(Actor actor) {
+<span class="fc" id="L29">        return notifications.countUnread(actor.userId());</span>
+    }
+
+    @Transactional
+    public void markRead(Actor actor, long notificationId) {
+<span class="fc" id="L34">        Notification n = notifications.findById(notificationId)</span>
+<span class="fc" id="L35">                .orElseThrow(() -&gt; new NotFoundException(&quot;DIS-3002&quot;, &quot;通知不存在或已被删除&quot;));</span>
+        // 越权判断在领域对象里（DIS-3001），应用层不复制规则；重复标记由领域层保持幂等
+<span class="fc" id="L37">        n.markRead(actor.userId());</span>
+<span class="fc" id="L38">        notifications.save(n);</span>
+<span class="fc" id="L39">    }</span>
+
+    @Transactional
+    public int markAllRead(Actor actor) {
+<span class="fc" id="L43">        return notifications.markAllRead(actor.userId());</span>
+    }
+
+    private static NotificationView toView(Notification n) {
+<span class="fc" id="L47">        Long id = n.id();</span>
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">        return new NotificationView(id == null ? 0L : id, n.type().name(), n.title(), n.link(), n.read(),</span>
+<span class="fc" id="L49">                n.createdAt());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
