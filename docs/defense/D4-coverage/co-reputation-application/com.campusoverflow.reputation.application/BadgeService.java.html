@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BadgeService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.application</a> &gt; <span class="el_source">BadgeService.java</span></div><h1>BadgeService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.application;
+
+import com.campusoverflow.reputation.api.event.BadgeAwardedEvent;
+import com.campusoverflow.reputation.domain.BadgeAward;
+import com.campusoverflow.reputation.domain.BadgeRepository;
+import com.campusoverflow.reputation.domain.BadgeType;
+import com.campusoverflow.shared.event.EventIds;
+import com.campusoverflow.shared.event.IntegrationEventPublisher;
+import java.time.Clock;
+import java.time.Instant;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 徽章授予（幂等：已拥有则忽略）。 */
+@Service
+public class BadgeService {
+
+    private final BadgeRepository badges;
+    private final IntegrationEventPublisher events;
+    private final Clock clock;
+
+<span class="fc" id="L23">    public BadgeService(BadgeRepository badges, IntegrationEventPublisher events, Clock clock) {</span>
+<span class="fc" id="L24">        this.badges = badges;</span>
+<span class="fc" id="L25">        this.events = events;</span>
+<span class="fc" id="L26">        this.clock = clock;</span>
+<span class="fc" id="L27">    }</span>
+
+    /**
+     * 授予徽章。上游事件是&lt;b&gt;至少一次&lt;/b&gt;投递的，所以这里用“已拥有即忽略”实现幂等：
+     * 重复调用不会再写一行徽章，也不会重复发事件。
+     *
+     * @param userId 获得者
+     * @param type   徽章类型
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void grant(long userId, BadgeType type) {
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (type == null) {</span>
+<span class="fc" id="L39">            throw new IllegalArgumentException(&quot;徽章类型不能为空&quot;);</span>
+        }
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        if (badges.has(userId, type)) {</span>
+<span class="fc" id="L42">            return;</span>
+        }
+<span class="fc" id="L44">        Instant now = clock.instant();</span>
+<span class="fc" id="L45">        badges.award(new BadgeAward(userId, type, now));</span>
+<span class="fc" id="L46">        events.publish(new BadgeAwardedEvent(EventIds.next(), now, userId, type.name(), type.displayName()));</span>
+<span class="fc" id="L47">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

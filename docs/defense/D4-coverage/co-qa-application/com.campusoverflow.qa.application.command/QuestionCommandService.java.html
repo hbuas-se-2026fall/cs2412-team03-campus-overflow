@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>QuestionCommandService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.application.command</a> &gt; <span class="el_source">QuestionCommandService.java</span></div><h1>QuestionCommandService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.application.command;
+
+import com.campusoverflow.identity.api.IdentityApi;
+import com.campusoverflow.qa.api.event.ContentDeletedEvent;
+import com.campusoverflow.qa.api.event.QuestionEditedEvent;
+import com.campusoverflow.qa.api.event.QuestionPostedEvent;
+import com.campusoverflow.qa.application.port.ContentRenderer;
+import com.campusoverflow.qa.application.port.QuestionListCache;
+import com.campusoverflow.qa.domain.MarkdownBody;
+import com.campusoverflow.qa.domain.Question;
+import com.campusoverflow.qa.domain.QuestionRepository;
+import com.campusoverflow.qa.domain.TagRepository;
+import com.campusoverflow.qa.domain.Tags;
+import com.campusoverflow.qa.domain.Title;
+import com.campusoverflow.shared.audit.AuditTrail;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.event.EventIds;
+import com.campusoverflow.shared.event.IntegrationEventPublisher;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 用例：发布 / 编辑 / 删除问题。 */
+@Service
+public class QuestionCommandService {
+
+    static final int PLAIN_TEXT_FOR_INDEX = 2000;
+
+    private final QuestionRepository questions;
+    private final TagRepository tags;
+    private final IdentityApi identity;
+    private final IntegrationEventPublisher events;
+    private final ContentRenderer renderer;
+    private final QuestionListCache listCache;
+    private final AuditTrail audit;
+    private final Clock clock;
+
+    public QuestionCommandService(QuestionRepository questions, TagRepository tags, IdentityApi identity,
+                                  IntegrationEventPublisher events, ContentRenderer renderer,
+<span class="fc" id="L43">                                  QuestionListCache listCache, AuditTrail audit, Clock clock) {</span>
+<span class="fc" id="L44">        this.questions = questions;</span>
+<span class="fc" id="L45">        this.tags = tags;</span>
+<span class="fc" id="L46">        this.identity = identity;</span>
+<span class="fc" id="L47">        this.events = events;</span>
+<span class="fc" id="L48">        this.renderer = renderer;</span>
+<span class="fc" id="L49">        this.listCache = listCache;</span>
+<span class="fc" id="L50">        this.audit = audit;</span>
+<span class="fc" id="L51">        this.clock = clock;</span>
+<span class="fc" id="L52">    }</span>
+
+    @Transactional
+    public long post(Actor actor, PostQuestionCommand cmd) {
+<span class="fc" id="L56">        Instant now = clock.instant();</span>
+        // 值对象先行校验（QA-1001 / QA-1002 / QA-1005），非法输入不会落库。
+<span class="fc" id="L58">        Title title = new Title(cmd.title());</span>
+<span class="fc" id="L59">        MarkdownBody body = MarkdownBody.ofQuestion(cmd.body());</span>
+<span class="fc" id="L60">        Tags tagValues = Tags.of(cmd.tags());</span>
+
+<span class="fc" id="L62">        Question saved = questions.save(</span>
+<span class="fc" id="L63">                Question.post(actor.userId(), cmd.courseId(), title, body, tagValues, now));</span>
+
+<span class="fc" id="L65">        tags.adjustUsage(tagValues.names(), 1);</span>
+<span class="fc" id="L66">        events.publish(new QuestionPostedEvent(EventIds.next(), now, saved.id(), saved.authorId(),</span>
+<span class="fc" id="L67">                saved.courseId(), saved.title().value(),</span>
+<span class="fc" id="L68">                renderer.toPlainText(body.value(), PLAIN_TEXT_FOR_INDEX), tagValues.names()));</span>
+<span class="fc" id="L69">        listCache.invalidateAll();</span>
+<span class="fc" id="L70">        return saved.id();</span>
+    }
+
+    @Transactional
+    public void edit(Actor actor, long questionId, EditQuestionCommand cmd) {
+<span class="fc" id="L75">        Question question = load(questionId);</span>
+<span class="fc" id="L76">        boolean actorManagesCourse = identity.canManageCourse(actor.userId(), question.courseId());</span>
+<span class="fc" id="L77">        Instant now = clock.instant();</span>
+
+<span class="fc" id="L79">        Title title = new Title(cmd.title());</span>
+<span class="fc" id="L80">        MarkdownBody body = MarkdownBody.ofQuestion(cmd.body());</span>
+<span class="fc" id="L81">        Tags newTags = Tags.of(cmd.tags());</span>
+<span class="fc" id="L82">        List&lt;String&gt; previousTagNames = question.tags().names();</span>
+
+        // 权限、已采纳、已删除等不变量由聚合根守护。
+<span class="fc" id="L85">        question.edit(actor, actorManagesCourse, title, body, newTags, now);</span>
+<span class="fc" id="L86">        questions.save(question);</span>
+
+        // 标签使用计数按差集调整，避免全量重算。
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        if (!previousTagNames.equals(newTags.names())) {</span>
+<span class="fc" id="L90">            tags.adjustUsage(previousTagNames, -1);</span>
+<span class="fc" id="L91">            tags.adjustUsage(newTags.names(), 1);</span>
+        }
+<span class="fc" id="L93">        events.publish(new QuestionEditedEvent(EventIds.next(), now, question.id(), title.value(),</span>
+<span class="fc" id="L94">                renderer.toPlainText(body.value(), PLAIN_TEXT_FOR_INDEX), newTags.names()));</span>
+<span class="fc" id="L95">        listCache.invalidateAll();</span>
+<span class="fc" id="L96">    }</span>
+
+    @Transactional
+    public void delete(Actor actor, long questionId) {
+<span class="fc" id="L100">        Question question = load(questionId);</span>
+<span class="fc" id="L101">        boolean actorManagesCourse = identity.canManageCourse(actor.userId(), question.courseId());</span>
+<span class="fc" id="L102">        Instant now = clock.instant();</span>
+<span class="fc" id="L103">        List&lt;String&gt; tagNames = question.tags().names();</span>
+
+        // 有回答时提问者不能删除，课程管理者可以——规则在聚合根内判定。
+<span class="fc" id="L106">        question.softDelete(actor, actorManagesCourse, now);</span>
+<span class="fc" id="L107">        questions.save(question);</span>
+
+<span class="fc" id="L109">        tags.adjustUsage(tagNames, -1);</span>
+<span class="fc" id="L110">        events.publish(new ContentDeletedEvent(EventIds.next(), now, &quot;QUESTION&quot;, question.id(), question.id()));</span>
+<span class="fc" id="L111">        listCache.invalidateAll();</span>
+<span class="fc" id="L112">        audit.record(&quot;QUESTION_DELETED&quot;, actor.userId(), &quot;QUESTION&quot;, String.valueOf(question.id()), null);</span>
+<span class="fc" id="L113">    }</span>
+
+    /** 加载可操作的问题：不存在或已软删除均视为 404（错误码文档约定）。 */
+    private Question load(long questionId) {
+<span class="fc" id="L117">        Question question = questions.findById(questionId)</span>
+<span class="pc" id="L118">                .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在&quot;));</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (question.isDeleted()) {</span>
+<span class="fc" id="L120">            throw new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在或已被删除&quot;);</span>
+        }
+<span class="fc" id="L122">        return question;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
