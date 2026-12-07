@@ -42,7 +42,6 @@ CI 的守卫只硬编码断言了 3 个模块（co-shared-kernel / co-qa-domain 
 - 任意未登记的新缺口 → 识别为 UNREGISTERED，FAIL（能拦住）
 
 ### 3. `co-reputation-infrastructure` 补测与两个缺陷 — 已并入上面分支
-
 该模块此前 **0 个测试**，两个缺陷一直没被发现：
 
 **缺陷 A：TTL 每次加分都被重置（内存泄漏）**
@@ -90,3 +89,44 @@ Redis 里 `-1` 表示「最后一个元素」——等于把该周期全部用�
 > （JaCoCo 对没有 exec 的模块不报错、直接跳过，还照样打印「全部通过」）。
 > 这个缺口被识别出来后，我们把它登记成显式欠账、把 CI 守卫从 3 个模块扩到全部 27 个，
 > 并逐个补测清账——co-reputation-infrastructure 从 0 个测试补到 29 个，门禁通过。
+
+---
+
+## 第二批（同一轮内继续清账）
+
+### 4. `co-identity-infrastructure` 补 50 例 — 542 行生产代码进入门禁
+
+该模块此前 **0 个测试**，包含个人信息加密（`FieldEncryptor`）和登录限流
+（`RedisLoginThrottle`）——风险最高的两个类，一直没有测试。
+
+新增 5 个测试类，共 50 例：
+
+| 测试类 | 例数 | 覆盖的关键契约 |
+|---|---|---|
+| `FieldEncryptorTest` | 14 | 加解密往返、随机 IV（50 次加密 50 个不同密文）、GCM 篡改检测、换密钥无法解密、密钥必须 32 字节、摘要确定性与大小写归一化 |
+| `UserRepositoryAdapterTest` | 11 | **落库的必须不是明文邮箱**（用真实 FieldEncryptor 验，不 mock）、邮箱查重走摘要、分页 1-based→0-based |
+| `CourseRepositoryAdapterTest` | 9 | 课程创建后字段不可变、成员改角色走「查到再改」避免撞唯一键 |
+| `RedisLoginThrottleTest` | 8 | 阈值边界、只有 count==1 才起窗口、INCR 返回 null 不崩、按账号隔离 |
+| `SecurityComponentsTest` | 8 | ROLE_ 前缀、eraseCredentials 清口令、真实 BCrypt 加盐验证、停用账号不可登录 |
+
+验证：50 例全绿，`All coverage checks have been met.`，欠账清单 11 → 10。
+
+**测试中如实锁定、但没有擅自改动的三处现状**（需要产品/安全决策）：
+1. `FieldEncryptor.decrypt` 对截断密文/非法 Base64 抛 `IllegalArgumentException`，
+   未包装成统一的 `IllegalStateException`（向调用方泄露实现细节）
+2. `RedisLoginThrottle` 遇到计数器里是**非数字脏数据**时抛 `NumberFormatException`，
+   会让登录接口 500。Redis 被手工改过、或换 key 前缀没清旧数据时就会发生
+3. 全仓 **6 处**仓储适配器的 `orElseThrow()` 抛出的消息是 `"No value present"`，
+   既没有表名也没有主键，生产日志无法定位
+
+这三条都写成了「钉住现状」的测试，而不是偷偷改行为——改不改是要单独讨论的事。
+
+### 关于 #194 的事实澄清
+
+`co-qa-infrastructure` 在 develop 上**仍然完全没有测试目录**：
+`git ls-tree origin/develop -- backend/co-qa/co-qa-infrastructure/src/test` 返回空。
+#194 的 41 个测试和浏览计数修复**都还挂在未合并的分支** `fix/qa-view-counter-temp-key-leak` 上。
+
+所以欠账清单里的这一条是准确的，不是过期信息。等 #194 合并后可一并清账，
+在此之前不做重复补测（会与 #194 冲突）。
+
