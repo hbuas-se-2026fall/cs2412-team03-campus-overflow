@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SearchIndexProjector.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.application</a> &gt; <span class="el_source">SearchIndexProjector.java</span></div><h1>SearchIndexProjector.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.application;
+
+import com.campusoverflow.discovery.domain.search.SearchDocument;
+import com.campusoverflow.discovery.domain.search.SearchIndex;
+import com.campusoverflow.qa.api.event.AnswerAcceptedEvent;
+import com.campusoverflow.qa.api.event.AnswerSubmittedEvent;
+import com.campusoverflow.qa.api.event.ContentDeletedEvent;
+import com.campusoverflow.qa.api.event.QuestionEditedEvent;
+import com.campusoverflow.qa.api.event.QuestionPostedEvent;
+import com.campusoverflow.qa.api.event.VoteCastEvent;
+import com.campusoverflow.reputation.api.event.BountyAwardedEvent;
+import com.campusoverflow.reputation.api.event.BountyClosedEvent;
+import com.campusoverflow.reputation.api.event.BountyOpenedEvent;
+import com.campusoverflow.shared.event.IntegrationEvent;
+import com.campusoverflow.shared.event.ProcessedEventStore;
+import java.util.List;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 事件投影器：把上游事件折叠为搜索投影（dis_search_doc）。
+ * 计数器类更新不是天然幂等的，因此每个事件先经 ProcessedEventStore 去重（与投影更新同一事务）。
+ */
+@Component
+public class SearchIndexProjector {
+
+    static final String CONSUMER = &quot;discovery.search-index&quot;;
+
+    private final SearchIndex index;
+    private final ProcessedEventStore processed;
+
+<span class="fc" id="L33">    public SearchIndexProjector(SearchIndex index, ProcessedEventStore processed) {</span>
+<span class="fc" id="L34">        this.index = index;</span>
+<span class="fc" id="L35">        this.processed = processed;</span>
+<span class="fc" id="L36">    }</span>
+
+    /** 至少一次投递语义：同一事件对本消费者只生效一次。 */
+    private boolean firstTime(IntegrationEvent e) {
+<span class="fc" id="L40">        return processed.markProcessed(e.eventId(), CONSUMER);</span>
+    }
+
+    private static List&lt;String&gt; safeTags(List&lt;String&gt; tags) {
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        return tags == null ? List.of() : tags;</span>
+    }
+
+    @EventListener
+    @Transactional
+    public void on(QuestionPostedEvent e) {
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L51">            return;</span>
+        }
+<span class="fc" id="L53">        index.insert(new SearchDocument(e.questionId(), e.courseId(), e.authorId(), e.title(), e.plainText(),</span>
+<span class="fc" id="L54">                safeTags(e.tags()), e.occurredAt()));</span>
+<span class="fc" id="L55">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(QuestionEditedEvent e) {
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L61">            return;</span>
+        }
+<span class="fc" id="L63">        index.updateText(e.questionId(), e.title(), e.plainText(), safeTags(e.tags()), e.occurredAt());</span>
+<span class="fc" id="L64">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(AnswerSubmittedEvent e) {
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L70">            return;</span>
+        }
+<span class="fc" id="L72">        index.adjustAnswerCount(e.questionId(), 1, e.occurredAt());</span>
+<span class="fc" id="L73">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(ContentDeletedEvent e) {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L79">            return;</span>
+        }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (&quot;QUESTION&quot;.equalsIgnoreCase(e.targetType())) {</span>
+<span class="fc" id="L82">            index.markDeleted(e.questionId());</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        } else if (&quot;ANSWER&quot;.equalsIgnoreCase(e.targetType())) {</span>
+<span class="fc" id="L84">            index.adjustAnswerCount(e.questionId(), -1, e.occurredAt());</span>
+        }
+<span class="fc" id="L86">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(AnswerAcceptedEvent e) {
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L92">            return;</span>
+        }
+<span class="fc" id="L94">        index.markAccepted(e.questionId(), e.occurredAt());</span>
+<span class="fc" id="L95">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(VoteCastEvent e) {
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L101">            return;</span>
+        }
+        // 搜索文档是「问题」级投影：只有直接投给问题的票计入其得分，回答票由 Reputation 计分。
+        // delta = newValue - oldValue，改投与撤销票都能正确回算。
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (&quot;QUESTION&quot;.equalsIgnoreCase(e.targetType())) {</span>
+<span class="fc" id="L106">            index.adjustScore(e.questionId(), e.newValue() - e.oldValue());</span>
+        }
+<span class="fc" id="L108">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(BountyOpenedEvent e) {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L114">            return;</span>
+        }
+<span class="fc" id="L116">        index.setBountyOpen(e.questionId(), true);</span>
+<span class="fc" id="L117">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(BountyAwardedEvent e) {
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L123">            return;</span>
+        }
+<span class="fc" id="L125">        index.setBountyOpen(e.questionId(), false);</span>
+<span class="fc" id="L126">    }</span>
+
+    @EventListener
+    @Transactional
+    public void on(BountyClosedEvent e) {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (!firstTime(e)) {</span>
+<span class="fc" id="L132">            return;</span>
+        }
+<span class="fc" id="L134">        index.setBountyOpen(e.questionId(), false);</span>
+<span class="fc" id="L135">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
