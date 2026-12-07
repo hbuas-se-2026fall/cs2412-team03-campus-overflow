@@ -23,8 +23,10 @@ modules:
   # 该模块门禁已通过（All coverage checks have been met.）。
   co-identity/co-identity-interfaces: "259 行，含 AuthController"
   co-qa/co-qa-api: "69 行，仅接口"
-  co-qa/co-qa-infrastructure: "735 行，待补（#194 只覆盖了缓存/持久化/渲染三个 adapter）"
-  co-qa/co-qa-interfaces: "242 行"
+  co-qa/co-qa-infrastructure: "735 行，待补（#194 的测试仍在未合并分支上，develop 上该目录无 src/test）"
+  # co-qa/co-qa-interfaces —— 2026-12-07 已清账，移出清单：
+  # 补了 QuestionControllerTest(11) + AnswerVoteCommentTagControllerTest(10)，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   co-reputation/co-reputation-api: "42 行，仅接口"
   # co-reputation/co-reputation-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 RedisLeaderboardStoreTest(9 例) + ReputationPersistenceAdapterTest(20 例)，
