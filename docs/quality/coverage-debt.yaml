@@ -18,7 +18,9 @@ modules:
   # 补了 LikeSearchAdapterTest(9) + JdbcSearchIndexTest(9) +
   # AbstractJdbcSearchAdapterTest(13) + NotificationRepositoryAdapterTest(7) 共 38 例，
   # 该模块门禁已通过（All coverage checks have been met.）。
-  co-discovery/co-discovery-interfaces: "94 行"
+  # co-discovery/co-discovery-interfaces —— 2026-12-07 已清账，移出清单：
+  # 补了 SearchAndNotificationControllerTest(9)，
+  # 该模块门禁已通过（All coverage checks have been met.）。
   co-identity/co-identity-api: "33 行，仅接口"
   # co-identity/co-identity-infrastructure —— 2026-12-07 已清账，移出清单：
   # 补了 FieldEncryptorTest(14) + UserRepositoryAdapterTest(11) + CourseRepositoryAdapterTest(9)
