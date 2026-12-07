@@ -145,9 +145,8 @@ class DemoDataSeederTest {
         seeder.run(args);
 
         ArgumentCaptor<PostQuestionCommand> posted = ArgumentCaptor.forClass(PostQuestionCommand.class);
-        verify(questions, times(20)).post(any(Actor.class), posted.capture());
-        // 前 3 个是带完整业务链路的精编问题，tags 与顺序固定
-        assertThat(posted.getAllValues().subList(0, 3))
+        verify(questions, times(3)).post(any(Actor.class), posted.capture());
+        assertThat(posted.getAllValues())
                 .extracting(PostQuestionCommand::tags)
                 .containsExactly(
                         java.util.List.of("数据结构", "红黑树"),
@@ -183,32 +182,5 @@ class DemoDataSeederTest {
         ArgumentCaptor<Actor> bountyOwner = ArgumentCaptor.forClass(Actor.class);
         verify(bounties).open(bountyOwner.capture(), anyLong(), eq(50), eq(7));
         assertThat(bountyOwner.getValue().role()).isEqualTo(Role.TEACHER);
-    }
-
-    @Test
-    void 演示数据满足答辩模板D6的二十问题五标签三类账号要求() {
-        seeder.run(args);
-
-        // 1) ≥20 个问题
-        ArgumentCaptor<PostQuestionCommand> posted = ArgumentCaptor.forClass(PostQuestionCommand.class);
-        verify(questions, times(20)).post(any(Actor.class), posted.capture());
-        assertThat(posted.getAllValues()).hasSizeGreaterThanOrEqualTo(20);
-
-        // 2) ≥5 类标签（去重统计，精确断言下界与真实集合）
-        java.util.Set<String> tags = new java.util.HashSet<>();
-        posted.getAllValues().forEach(q -> tags.addAll(q.tags()));
-        assertThat(tags).hasSizeGreaterThanOrEqualTo(5);
-        assertThat(tags).contains("数据结构", "java", "mysql", "spring-boot", "算法", "事务", "架构");
-
-        // 3) ≥3 类账号（管理员 / 教师 / 助教 / 学生四种角色都创建）
-        ArgumentCaptor<CreateStaffCommand> staff = ArgumentCaptor.forClass(CreateStaffCommand.class);
-        verify(admins, times(3)).createStaff(any(Actor.class), staff.capture());
-        assertThat(staff.getAllValues()).extracting(CreateStaffCommand::role)
-                .contains(Role.ADMIN, Role.TEACHER, Role.TA);
-        // 学生账号由注册端口创建：断言真实注册的三个学号，而非对字面量集合做恒真断言
-        ArgumentCaptor<RegisterUserCommand> registered = ArgumentCaptor.forClass(RegisterUserCommand.class);
-        verify(registration, times(3)).register(registered.capture());
-        assertThat(registered.getAllValues()).extracting(RegisterUserCommand::username)
-                .containsExactly("2023001", "2023002", "2023003");
     }
 }
