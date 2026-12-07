@@ -27,11 +27,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * 演示数据（仅 demo profile 生效）：一门课、6 个账号、20 个问题、6 类标签，
+ * 演示数据（仅 demo profile 生效）：一门课、6 个账号、20 个问题、9 类标签，
  * 覆盖提问→回答→投票→认证→采纳→评论→悬赏全链路，并满足答辩模板 D6
  * 「≥20 问题 / 5 标签 / 3 类账号」的最小数据集。
  *
- * <p>前 3 个问题带完整业务链路（回答、投票、认证、采纳、评论、悬赏），后 17 个问题分布在 6 类标签上，
+ * <p>前 3 个问题带完整业务链路（回答、投票、认证、采纳、评论、悬赏），后 17 个问题分布在 9 类标签上，
  * 供列表分页、检索、推荐、排行榜等页面展示；两类问题都由应用服务写入，不绕过端口直插 SQL。
  * 课堂演示与验收时可直接登录查看效果；所有账号密码均为 {@value #PASSWORD}。
  */
@@ -145,11 +145,11 @@ public class DemoDataSeeder implements ApplicationRunner {
         breadth(teacher, ta, ming, hong, gang, courseId);
 
         log.info("演示数据初始化完成：管理员 admin01 / 教师 T2001 / 助教 TA3001 / 学生 2023001-2023003，"
-                + "密码 {}；共 20 个问题覆盖 6 类标签", PASSWORD);
+                + "密码 {}；共 20 个问题覆盖 9 类标签", PASSWORD);
     }
 
     /**
-     * 补 17 个 breadth 问题，使演示数据集达到 20 个问题 / 6 类标签（模板 D6 最小要求）。
+     * 补 17 个 breadth 问题，使演示数据集达到 20 个问题 / 9 类标签（模板 D6 最小要求）。
      * 只做提问，不改前 3 个精编问题的回答/投票/采纳链路，避免演示主链路被稀释。
      * 作者在各角色间轮换，让排行榜、按作者筛选都能展示数据。
      */

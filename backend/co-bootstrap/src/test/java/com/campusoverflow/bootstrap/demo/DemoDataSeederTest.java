@@ -205,7 +205,10 @@ class DemoDataSeederTest {
         verify(admins, times(3)).createStaff(any(Actor.class), staff.capture());
         assertThat(staff.getAllValues()).extracting(CreateStaffCommand::role)
                 .contains(Role.ADMIN, Role.TEACHER, Role.TA);
-        verify(registration, times(3)).register(any(RegisterUserCommand.class));
-        assertThat(java.util.EnumSet.of(Role.ADMIN, Role.TEACHER, Role.TA, Role.STUDENT)).hasSize(4);
+        // 学生账号由注册端口创建：断言真实注册的三个学号，而非对字面量集合做恒真断言
+        ArgumentCaptor<RegisterUserCommand> registered = ArgumentCaptor.forClass(RegisterUserCommand.class);
+        verify(registration, times(3)).register(registered.capture());
+        assertThat(registered.getAllValues()).extracting(RegisterUserCommand::username)
+                .containsExactly("2023001", "2023002", "2023003");
     }
 }
