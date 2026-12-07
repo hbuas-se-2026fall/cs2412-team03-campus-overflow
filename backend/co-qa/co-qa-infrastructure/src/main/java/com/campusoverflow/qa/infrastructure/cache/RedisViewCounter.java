@@ -41,19 +41,29 @@ public class RedisViewCounter implements ViewCounter {
     @Scheduled(fixedDelayString = "${co.qa.view-flush-interval-ms:60000}")
     public void flush() {
         String flushing = PENDING + ":" + UUID.randomUUID();
+        boolean renamed = false;
         try {
             if (!Boolean.TRUE.equals(redis.hasKey(PENDING))) {
                 return;
             }
             redis.rename(PENDING, flushing); // 原子地“摘走”当前批次，新增量写入新的 PENDING
+            renamed = true;
             Map<Object, Object> entries = redis.opsForHash().entries(flushing);
             List<Object[]> args = entries.entrySet().stream()
                     .map(e -> new Object[] {Long.parseLong(e.getValue().toString()), Long.parseLong(e.getKey().toString())})
                     .toList();
             jdbc.batchUpdate("UPDATE qa_question SET view_count = view_count + ? WHERE id = ?", args);
-            redis.delete(flushing);
         } catch (RuntimeException e) {
-            log.warn("浏览计数落库失败，将在下个周期重试: {}", e.getMessage());
+            log.warn("浏览计数落库失败，已丢弃本批增量: {}", e.getMessage());
+        } finally {
+            if (renamed) {
+                // 临时 key 必须清理，否则失败/数据异常时会永久残留并持续占用内存
+                try {
+                    redis.delete(flushing);
+                } catch (RuntimeException e) {
+                    log.warn("浏览计数临时批次清理失败: {}", e.getMessage());
+                }
+            }
         }
     }
 }
