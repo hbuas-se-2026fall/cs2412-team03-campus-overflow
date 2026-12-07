@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LeaderboardService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.application</a> &gt; <span class="el_source">LeaderboardService.java</span></div><h1>LeaderboardService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.application;
+
+import com.campusoverflow.identity.api.IdentityApi;
+import com.campusoverflow.identity.api.UserSummary;
+import com.campusoverflow.reputation.api.event.ReputationChangedEvent;
+import com.campusoverflow.reputation.domain.ReputationAccountRepository;
+import com.campusoverflow.shared.event.ProcessedEventStore;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 排行榜：周/月/学期榜来自 Redis ZSET，总榜直接读账户表。 */
+@Service
+public class LeaderboardService {
+
+    /** 消费端标识，写入 processed_event 的 consumer 列，用于重复投递去重。 */
+    static final String CONSUMER = &quot;leaderboard&quot;;
+
+    private static final int MAX_LIMIT = 100;
+    private static final String UNKNOWN_USER = &quot;未知用户&quot;;
+
+    private final LeaderboardStore store;
+    private final ReputationAccountRepository accounts;
+    private final IdentityApi identity;
+    private final ProcessedEventStore processed;
+    private final Clock clock;
+
+    public LeaderboardService(LeaderboardStore store, ReputationAccountRepository accounts, IdentityApi identity,
+<span class="fc" id="L35">                              ProcessedEventStore processed, Clock clock) {</span>
+<span class="fc" id="L36">        this.store = store;</span>
+<span class="fc" id="L37">        this.accounts = accounts;</span>
+<span class="fc" id="L38">        this.identity = identity;</span>
+<span class="fc" id="L39">        this.processed = processed;</span>
+<span class="fc" id="L40">        this.clock = clock;</span>
+<span class="fc" id="L41">    }</span>
+
+    /**
+     * 声誉变化事件 → 三个周期的 ZSET 各加一次增量。
+     * 发件箱是&lt;b&gt;至少一次&lt;/b&gt;语义，所以先用 {@link ProcessedEventStore} 去重：
+     * 同一 eventId 第二次到达时直接跳过，否则改投/重试会把分数加两遍。
+     */
+    @EventListener
+    @Transactional
+    public void on(ReputationChangedEvent e) {
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (!processed.markProcessed(e.eventId(), CONSUMER)) {</span>
+<span class="fc" id="L52">            return;</span>
+        }
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        Instant at = e.occurredAt() == null ? clock.instant() : e.occurredAt();</span>
+<span class="fc" id="L55">        store.increment(e.userId(), e.delta(), at);</span>
+<span class="fc" id="L56">    }</span>
+
+    /**
+     * 排行榜前 N 名。{@code ALL} 走账户表，其余周期走 Redis ZSET；
+     * 只展示正分（负分来自被踩，出现在榜单上既没意义也会把名次算乱），
+     * 名次在过滤之后重排，保证「第 1 名」一定是可见的第一条。
+     */
+    @Transactional(readOnly = true)
+    public List&lt;LeaderboardEntryView&gt; top(LeaderboardPeriod period, int limit) {
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (limit &lt;= 0) {</span>
+<span class="fc" id="L66">            return List.of();</span>
+        }
+<span class="fc" id="L68">        int size = Math.min(limit, MAX_LIMIT);</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        List&lt;LeaderboardStore.Entry&gt; entries = period == LeaderboardPeriod.ALL</span>
+<span class="fc" id="L70">                ? totalBoard(size)</span>
+<span class="fc" id="L71">                : store.top(period, clock.instant(), size);</span>
+
+<span class="fc" id="L73">        List&lt;LeaderboardStore.Entry&gt; ranked = entries.stream()</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">                .filter(e -&gt; e.score() &gt; 0)</span>
+<span class="fc" id="L75">                .toList();</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (ranked.isEmpty()) {</span>
+<span class="fc" id="L77">            return List.of();</span>
+        }
+
+<span class="fc" id="L80">        Map&lt;Long, UserSummary&gt; users =</span>
+<span class="fc" id="L81">                identity.findUsers(ranked.stream().map(LeaderboardStore.Entry::userId).distinct().toList());</span>
+<span class="fc" id="L82">        List&lt;LeaderboardEntryView&gt; views = new ArrayList&lt;&gt;(ranked.size());</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        for (int i = 0; i &lt; ranked.size(); i++) {</span>
+<span class="fc" id="L84">            LeaderboardStore.Entry entry = ranked.get(i);</span>
+<span class="fc" id="L85">            UserSummary user = users.get(entry.userId());</span>
+<span class="fc" id="L86">            views.add(new LeaderboardEntryView(i + 1, entry.userId(),</span>
+<span class="fc bfc" id="L87" title="All 4 branches covered.">                    user == null ? UNKNOWN_USER : user.displayName(),</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">                    user != null &amp;&amp; user.verified(),</span>
+<span class="fc" id="L89">                    entry.score()));</span>
+        }
+<span class="fc" id="L91">        return List.copyOf(views);</span>
+    }
+
+    /** 总榜：账户表按声誉倒序；仓储只负责取 top，这里再兜一次排序与过滤。 */
+    private List&lt;LeaderboardStore.Entry&gt; totalBoard(int size) {
+<span class="fc" id="L96">        return accounts.topByReputation(size).stream()</span>
+<span class="fc" id="L97">                .map(a -&gt; new LeaderboardStore.Entry(a.userId(), a.reputation()))</span>
+<span class="fc" id="L98">                .sorted(Comparator.comparingLong(LeaderboardStore.Entry::score).reversed())</span>
+<span class="fc" id="L99">                .toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
