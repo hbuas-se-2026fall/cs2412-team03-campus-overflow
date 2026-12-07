@@ -145,9 +145,9 @@ class RedisQuestionListCacheTest {
 
     @Test
     void putSwallowsSerializationFailure() throws Exception {
-    // #202 版用 mock mapper；底稿用真实 mapper，改用局部 mock mapper 复现同一场景。
-    ObjectMapper failingMapper = mock(ObjectMapper.class);
-    RedisQuestionListCache failingCache = new RedisQuestionListCache(redis, failingMapper);
+        // 用局部 mock mapper 制造序列化失败，不污染共享的 cache 实例
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        RedisQuestionListCache failingCache = new RedisQuestionListCache(redis, failingMapper);
         PageResult<QuestionSummaryView> value = new PageResult<>(List.of(), 0, 2, 20);
         when(valueOps.get("qa:list:gen")).thenReturn("1");
         when(failingMapper.writeValueAsString(value)).thenThrow(new RuntimeException("bad json"));
@@ -185,7 +185,7 @@ class RedisQuestionListCacheTest {
         verify(valueOps).increment(eq("qa:list:gen"));
     }
 
-@Test
+    @Test
     void getUsesAllAndZeroGenerationWhenCourseAndGenMissing() {
         when(valueOps.get("qa:list:gen")).thenReturn(null);
         when(valueOps.get("qa:list:0:all:2:20")).thenReturn(null);
@@ -193,11 +193,11 @@ class RedisQuestionListCacheTest {
         assertThat(cache.get(null, PAGE)).isEmpty();
     }
 
-@Test
+    @Test
     void putWritesSerializedValueWithJitteredTtl() throws Exception {
-    // #202 版用 mock mapper；底稿用真实 mapper，改用局部 mock mapper 复现同一场景。
-    ObjectMapper mockMapper = mock(ObjectMapper.class);
-    RedisQuestionListCache mockCache = new RedisQuestionListCache(redis, mockMapper);
+        // 用局部 mock mapper 与局部 cache 实例复现序列化失败场景
+        ObjectMapper mockMapper = mock(ObjectMapper.class);
+        RedisQuestionListCache mockCache = new RedisQuestionListCache(redis, mockMapper);
         PageResult<QuestionSummaryView> value = new PageResult<>(List.of(), 0, 2, 20);
         when(valueOps.get("qa:list:gen")).thenReturn("1");
         when(mockMapper.writeValueAsString(value)).thenReturn("json");
@@ -209,7 +209,7 @@ class RedisQuestionListCacheTest {
         assertThat(ttl.getValue()).isBetween(Duration.ofSeconds(60), Duration.ofSeconds(75));
     }
 
-@Test
+    @Test
     void invalidateAllSwallowsRedisFailure() {
         when(valueOps.increment("qa:list:gen")).thenThrow(new RuntimeException("redis down"));
 
