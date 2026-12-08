@@ -27,8 +27,6 @@
  *   E2_PASSWORD   种子账号统一密码；默认取 DemoDataSeeder 的演示密码（见 auth.http 头部），
  *                 非演示环境务必用环境变量覆盖，不要把真实密码写进仓库。
  *   E2_STUDENT / E2_STUDENT2 / E2_TEACHER / E2_ADMIN  账号，默认 2023001/2023002/T2001/admin01
- *   E2_ZERO_USER  0 声誉种子用户的 displayName，默认「小刚」
- *                 （种子数据里小明的问题被赞、小红的回答被采纳，都有正声誉；小刚无声誉事件）
  *
  * 副作用与幂等：#181 的 join 重复执行返回 409，脚本容忍；#182 用教师账号在
  * 「尚无进行中悬赏的开放问题」上发起 10 积分 / 1 天的最小悬赏（教师初始积分 1000，
@@ -44,7 +42,6 @@ const ACCOUNTS = {
   teacher: process.env.E2_TEACHER || 'T2001',
   admin: process.env.E2_ADMIN || 'admin01',
 };
-const ZERO_USER = process.env.E2_ZERO_USER || '小刚';
 const TIMEOUT_MS = 10_000;
 
 const results = [];
@@ -152,16 +149,28 @@ async function main() {
     process.exit(1);
   }
 
-  // #179：总榜（period=all）应包含 0 声誉种子用户。当前 develop 的 LeaderboardService
-  // 过滤 score > 0，修复在 PR #187，未合并时本项预期 FAIL。
+  // #179：总榜（period=all）必须包含 0 分用户且不出现负分。
+  // 探针不绑定具体账号：0 分只取决于「这个账号在当前种子下有没有声誉事件」，
+  // #212 扩种子后小刚（2023003）已由投票/采纳累到 35 分，绑死 displayName 会把
+  // 「种子改动」误报成产品缺陷。要指定账号时用 E2_ZERO_USER 覆盖。
   await section('#179', '排行榜 0 声誉用户', async () => {
     const { status, data } = await student.request('GET', '/api/v1/leaderboard?period=all&limit=100');
     const entries = Array.isArray(data) ? data : [];
     check('#179', '总榜接口返回数组', status === 200 && Array.isArray(data),
       `HTTP ${status} 条目=${entries.length} ${brief(entries.map((e) => `${e.displayName}:${e.score}`))}`);
-    const zero = entries.find((e) => e.score === 0);
-    check('#179', `0 声誉用户「${ZERO_USER}」在总榜`, entries.some((e) => e.displayName === ZERO_USER && e.score === 0),
-      zero ? `0 分条目=${zero.displayName} rank=${zero.rank}` : '榜单无 0 分条目（#187 未合并时预期如此）');
+    const zeroEntries = entries.filter((e) => e.score === 0);
+    check('#179', '总榜至少有一个 0 分用户', zeroEntries.length > 0,
+      zeroEntries.length
+        ? `0 分条目=${brief(zeroEntries.map((e) => `${e.displayName}(rank=${e.rank})`))}`
+        : '榜单无 0 分条目（#187 未合并时预期如此）');
+    const pinned = process.env.E2_ZERO_USER;
+    if (pinned) {
+      check('#179', `指定的 0 分用户「${pinned}」在总榜`, entries.some((e) => e.displayName === pinned && e.score === 0),
+        `实际=${brief(entries.filter((e) => e.displayName === pinned).map((e) => `${e.displayName}:${e.score}`)) || '未上榜;'}`);
+    }
+    const negatives = entries.filter((e) => e.score < 0);
+    check('#179', '总榜不含负分条目', negatives.length === 0,
+      negatives.length ? brief(negatives.map((e) => `${e.displayName}:${e.score}`)) : '无负分条目');
   });
 
   // #180：通知结构与 link；不存在的题目应 404（前端「目标不存在」兜底的前提）。
