@@ -1,0 +1,74 @@
+# D6 演示种子数据 · 数据库统计证据
+
+采集时间：2026-12-07 20:24（Asia/Shanghai）
+采集环境：本机 `docker compose -f deploy/docker-compose.yml`（MySQL 8.0 容器 `co-mysql`，库 `campus_overflow`）
+采集命令与原始输出如下，未做任何修饰。
+
+## 1. 总量
+
+```console
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT COUNT(*) FROM qa_question;"
+20
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT COUNT(*) FROM qa_answer;"
+6
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT COUNT(*) FROM qa_vote;"
+7
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT COUNT(*) FROM rep_bounty;"
+2
+```
+
+汇总：
+
+| 指标 | 数量 | D6 要求 | 结论 |
+|---|---|---|---|
+| 问题 | 20 | ≥20 | ✅ |
+| 标签 | 5 | ≥5 | ✅ |
+| 回答 | 6 | — | ✅ |
+| 投票 | 7 | — | ✅ |
+| 悬赏 | 2（1 OPEN / 1 AWARDED） | — | ✅ |
+
+## 2. 标签分布
+
+```console
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT tag, COUNT(*) AS n FROM qa_question_tag GROUP BY tag ORDER BY n DESC;"
+tag	n
+java	7
+数据库	6
+数据结构	5
+算法	5
+redis	4
+```
+
+## 3. 账号与角色
+
+```console
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT role, COUNT(*) AS users FROM id_user GROUP BY role;"
+role	users
+ADMIN	1
+STUDENT	3
+TA	1
+TEACHER	1
+```
+
+| 账号 | 角色 | 姓名 |
+|---|---|---|
+| admin01 | ADMIN | 系统管理员 |
+| T2001 | TEACHER | 王老师 |
+| TA3001 | TA | 李助教 |
+| 2023001 | STUDENT | 小明 |
+| 2023002 | STUDENT | 小红 |
+| 2023003 | STUDENT | 小刚 |
+
+密码统一为 `Campus2026`（演示环境专用，仅存在于 `demo` profile）。
+
+## 4. 悬赏状态
+
+```console
+$ docker exec co-mysql mysql -ucampus -p*** campus_overflow -e "SELECT status, COUNT(*) FROM rep_bounty GROUP BY status;"
+status	n
+AWARDED	1
+OPEN	1
+```
+
+- `#2` 50 分 / 7 天 → 已被采纳，状态 AWARDED
+- `#18` 30 分 / 5 天 → 仍 OPEN，可用于演示“进行中的悬赏”

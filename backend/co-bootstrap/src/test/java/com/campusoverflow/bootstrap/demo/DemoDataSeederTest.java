@@ -29,6 +29,7 @@ import com.campusoverflow.qa.domain.TargetType;
 import com.campusoverflow.reputation.application.BountyService;
 import com.campusoverflow.shared.security.Actor;
 import com.campusoverflow.shared.security.Role;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,11 +37,14 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.ApplicationArguments;
 
 /**
- * 演示数据种子契约：重复启动不能重复插入，首次启动的账号角色与后续业务动作的身份必须正确。
+ * 演示数据种子契约：重复启动不能重复插入，首次启动的账号角色、演示规模与后续业务动作的身份必须正确。
  *
  * <p>这里只 mock 端口，不启动 Spring 容器、不需要数据库或 Docker。seed 的初始积分并不由本类硬编码
  * 写入，而是来自注册链路与后续投票 / 悬赏动作，因此「初始积分正确」通过断言这些动作的发起者与分值
- * 来守护：投票一律 +1、悬赏由教师发起且为 50 分 7 天，没有任何绕过应用服务直接加分的调用。
+ * 来守护：投票一律 +1、悬赏由教师发起且为 50 分 7 天与 30 分 5 天，没有任何绕过应用服务直接加分的调用。
+ *
+ * <p>规模也是契约的一部分（答辩 D6 要求 ≥20 问题 / 5 标签 / 3 类账号）：问题数与标签集合用断言钉住，
+ * 防止有人“顺手精简”演示数据让答辩现场数据不够。
  */
 class DemoDataSeederTest {
 
@@ -141,46 +145,78 @@ class DemoDataSeederTest {
     }
 
     @Test
-    void 演示链路的提问回答投票认证采纳评论悬赏身份与分值均正确() {
+    void 种子规模满足答辩要求_二十个问题五个标签四类角色提问() {
         seeder.run(args);
 
         ArgumentCaptor<PostQuestionCommand> posted = ArgumentCaptor.forClass(PostQuestionCommand.class);
-        verify(questions, times(3)).post(any(Actor.class), posted.capture());
+        ArgumentCaptor<Actor> askers = ArgumentCaptor.forClass(Actor.class);
+        verify(questions, times(DemoDataSeeder.QUESTION_COUNT)).post(askers.capture(), posted.capture());
+
+        // 恰好 20 个问题、5 个标签：演示现场打开题库就有足够内容可翻
+        assertThat(posted.getAllValues()).hasSize(DemoDataSeeder.QUESTION_COUNT);
+        assertThat(posted.getAllValues().stream().flatMap(q -> q.tags().stream()).distinct().toList())
+                .containsExactlyInAnyOrderElementsOf(DemoDataSeeder.TAGS);
+        assertThat(askers.getAllValues())
+                .extracting(Actor::role)
+                .contains(Role.STUDENT, Role.TEACHER, Role.TA);
         assertThat(posted.getAllValues())
-                .extracting(PostQuestionCommand::tags)
-                .containsExactly(
-                        java.util.List.of("数据结构", "红黑树"),
-                        java.util.List.of("java", "spring-boot", "事务"),
-                        java.util.List.of("mysql", "全文检索"));
+                .allSatisfy(q -> assertThat(q.body()).isNotBlank())
+                .allSatisfy(q -> assertThat(q.title()).isNotBlank());
+    }
+
+    @Test
+    void 演示链路的提问回答投票认证采纳评论悬赏身份与分值均正确() {
+        seeder.run(args);
 
         ArgumentCaptor<Actor> answerers = ArgumentCaptor.forClass(Actor.class);
-        verify(answers, times(2)).submit(answerers.capture(), anyLong(), any(String.class));
+        verify(answers, times(6)).submit(answerers.capture(), anyLong(), any(String.class));
         assertThat(answerers.getAllValues())
                 .extracting(Actor::role)
-                .containsExactly(Role.STUDENT, Role.TEACHER);
+                .containsExactly(Role.STUDENT, Role.TEACHER, Role.TA, Role.STUDENT, Role.STUDENT, Role.TEACHER);
 
         ArgumentCaptor<Actor> voters = ArgumentCaptor.forClass(Actor.class);
-        verify(votes, times(3)).cast(voters.capture(), any(TargetType.class), anyLong(), eq(1));
+        verify(votes, times(7)).cast(voters.capture(), any(TargetType.class), anyLong(), eq(1));
         assertThat(voters.getAllValues())
                 .allSatisfy(a -> assertThat(a.role()).isEqualTo(Role.STUDENT));
 
         ArgumentCaptor<Actor> endorser = ArgumentCaptor.forClass(Actor.class);
-        verify(answers).endorse(endorser.capture(), anyLong());
-        assertThat(endorser.getValue().role()).isEqualTo(Role.TEACHER);
+        verify(answers, times(3)).endorse(endorser.capture(), anyLong());
+        assertThat(endorser.getAllValues())
+                .allSatisfy(a -> assertThat(a.role()).isEqualTo(Role.TEACHER));
 
         ArgumentCaptor<Actor> accepter = ArgumentCaptor.forClass(Actor.class);
-        verify(answers).accept(accepter.capture(), anyLong(), anyLong());
-        assertThat(accepter.getValue().role()).isEqualTo(Role.STUDENT);
+        verify(answers, times(3)).accept(accepter.capture(), anyLong(), anyLong());
+        assertThat(accepter.getAllValues())
+                .extracting(Actor::role)
+                .containsExactly(Role.STUDENT, Role.STUDENT, Role.TEACHER);
 
         ArgumentCaptor<PostCommentCommand> comment = ArgumentCaptor.forClass(PostCommentCommand.class);
-        verify(comments).post(any(Actor.class), comment.capture());
-        assertThat(comment.getValue().targetType()).isEqualTo(TargetType.ANSWER);
-        assertThat(comment.getValue().parentId()).isNull();
-        assertThat(comment.getValue().body()).contains("叔红变色、叔黑旋转");
+        verify(comments, times(2)).post(any(Actor.class), comment.capture());
+        assertThat(comment.getAllValues())
+                .allSatisfy(c -> assertThat(c.targetType()).isEqualTo(TargetType.ANSWER))
+                .allSatisfy(c -> assertThat(c.parentId()).isNull());
+        assertThat(comment.getAllValues().get(0).body()).contains("叔红变色、叔黑旋转");
 
-        // 悬赏是唯一直接消耗积分的动作：教师发起，50 分 / 7 天，学生不得代发
+        // 悬赏是唯一直接消耗积分的动作：教师发起 50 分 7 天与 30 分 5 天，学生不得代发
         ArgumentCaptor<Actor> bountyOwner = ArgumentCaptor.forClass(Actor.class);
-        verify(bounties).open(bountyOwner.capture(), anyLong(), eq(50), eq(7));
-        assertThat(bountyOwner.getValue().role()).isEqualTo(Role.TEACHER);
+        ArgumentCaptor<Integer> points = ArgumentCaptor.forClass(Integer.class);
+        ArgumentCaptor<Integer> days = ArgumentCaptor.forClass(Integer.class);
+        verify(bounties, times(2)).open(bountyOwner.capture(), anyLong(), points.capture(), days.capture());
+        assertThat(bountyOwner.getAllValues())
+                .allSatisfy(a -> assertThat(a.role()).isEqualTo(Role.TEACHER));
+        assertThat(points.getAllValues()).containsExactly(50, 30);
+        assertThat(days.getAllValues()).containsExactly(7, 5);
+    }
+
+    @Test
+    void 所有问题的标签都来自演示固定集合_避免出现第六个标签() {
+        seeder.run(args);
+
+        ArgumentCaptor<PostQuestionCommand> posted = ArgumentCaptor.forClass(PostQuestionCommand.class);
+        verify(questions, times(DemoDataSeeder.QUESTION_COUNT)).post(any(Actor.class), posted.capture());
+        assertThat(posted.getAllValues())
+                .allSatisfy(q -> assertThat(DemoDataSeeder.TAGS).containsAll(q.tags()));
+        List<String> all = posted.getAllValues().stream().flatMap(q -> q.tags().stream()).distinct().toList();
+        assertThat(all).hasSize(5);
     }
 }
