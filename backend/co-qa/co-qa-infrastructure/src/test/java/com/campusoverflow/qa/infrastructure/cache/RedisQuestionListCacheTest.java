@@ -1,6 +1,7 @@
 package com.campusoverflow.qa.infrastructure.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -143,17 +144,16 @@ class RedisQuestionListCacheTest {
     }
 
     @Test
-    void putSwallowsSerializationFailure() {
-        // 不可序列化的载荷不应把异常抛给调用方（缓存是旁路，不是主链路）
-        when(valueOps.get("qa:list:gen")).thenReturn("0");
-        classify: {
-            try {
-                cache.put(10L, PAGE, new PageResult<>(List.of(VIEW), 1, 2, 20));
-            } catch (RuntimeException e) {
-                throw new AssertionError("缓存写入不应抛异常", e);
-            }
-        }
-        verify(valueOps).set(anyString(), anyString(), any(Duration.class));
+    void putSwallowsSerializationFailure() throws Exception {
+        // 用局部 mock mapper 制造序列化失败，不污染共享的 cache 实例
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        RedisQuestionListCache failingCache = new RedisQuestionListCache(redis, failingMapper);
+        PageResult<QuestionSummaryView> value = new PageResult<>(List.of(), 0, 2, 20);
+        when(valueOps.get("qa:list:gen")).thenReturn("1");
+        when(failingMapper.writeValueAsString(value)).thenThrow(new RuntimeException("bad json"));
+
+        assertThatCode(() -> failingCache.put(7L, PAGE, value)).doesNotThrowAnyException();
+        verify(valueOps, never()).set(any(), any(), any(Duration.class));
     }
 
     @Test
@@ -183,5 +183,36 @@ class RedisQuestionListCacheTest {
         doThrow(new RuntimeException("redis down")).when(valueOps).increment(anyString());
         cache.invalidateAll();
         verify(valueOps).increment(eq("qa:list:gen"));
+    }
+
+    @Test
+    void getUsesAllAndZeroGenerationWhenCourseAndGenMissing() {
+        when(valueOps.get("qa:list:gen")).thenReturn(null);
+        when(valueOps.get("qa:list:0:all:2:20")).thenReturn(null);
+
+        assertThat(cache.get(null, PAGE)).isEmpty();
+    }
+
+    @Test
+    void putWritesSerializedValueWithJitteredTtl() throws Exception {
+        // 用局部 mock mapper 与局部 cache 实例复现序列化失败场景
+        ObjectMapper mockMapper = mock(ObjectMapper.class);
+        RedisQuestionListCache mockCache = new RedisQuestionListCache(redis, mockMapper);
+        PageResult<QuestionSummaryView> value = new PageResult<>(List.of(), 0, 2, 20);
+        when(valueOps.get("qa:list:gen")).thenReturn("1");
+        when(mockMapper.writeValueAsString(value)).thenReturn("json");
+
+        mockCache.put(7L, PAGE, value);
+
+        ArgumentCaptor<Duration> ttl = ArgumentCaptor.forClass(Duration.class);
+        verify(valueOps).set(eq("qa:list:1:7:2:20"), eq("json"), ttl.capture());
+        assertThat(ttl.getValue()).isBetween(Duration.ofSeconds(60), Duration.ofSeconds(75));
+    }
+
+    @Test
+    void invalidateAllSwallowsRedisFailure() {
+        when(valueOps.increment("qa:list:gen")).thenThrow(new RuntimeException("redis down"));
+
+        assertThatCode(() -> cache.invalidateAll()).doesNotThrowAnyException();
     }
 }

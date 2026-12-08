@@ -82,4 +82,14 @@ class CommonmarkContentRendererTest {
         assertThat(text).isEqualTo("\uD83D\uDE00\uD83D\uDE01…");
         assertThat(text.codePointCount(0, text.length())).isEqualTo(3); // 2 emoji + 省略号
     }
+
+@Test
+    void plainTextNullIsEmpty() {
+        assertThat(renderer.toPlainText(null, 10)).isEmpty();
+    }
+
+@Test
+    void plainTextWithinLimitIsNotTruncated() {
+        assertThat(renderer.toPlainText("短文本", 10)).isEqualTo("短文本");
+    }
 }
