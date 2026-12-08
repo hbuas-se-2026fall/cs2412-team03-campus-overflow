@@ -9,7 +9,7 @@
 | `CampusOverflow-答辩演示.pdf` | 答辩用演示稿（导出 PDF，源文件不入库） |
 | [交付清单.md](交付清单.md) | 版本信息、可核验证据入口与已知边界（含 E2 五项状态） |
 | [回归记录-v1.0.1.md](回归记录-v1.0.1.md) | v1.0.1 干净克隆本机回归记录（2026-11-26 实跑） |
-| [E2-回归记录.md](../reports/E2-回归记录.md) | E2 五项修复逐项判定与实测记录（在 PR #192，待合并） |
+| [E2-回归记录.md](../reports/E2-回归记录.md) | E2 五项修复逐项判定与实测记录（已合入；第八节为 2026-12-08 结项口径） |
 
 ## 交付物一览
 
@@ -22,7 +22,7 @@
 | 测试报告 | [docs/reports/](../reports/) |
 | 运维手册 | [docs/ops/runbook.md](../ops/runbook.md) |
 | 版本历史 | [CHANGELOG.md](../../CHANGELOG.md) |
-| 冒烟 / 回归脚本 | [docs/05-质量/smoke/](../05-质量/smoke/)（`auth.http`、`qa-flow.http`）；`scripts/e2-regression.mjs`（E2 五项 API 回归，在 PR #192，2026-12-06 实跑 21/22） |
+| 冒烟 / 回归脚本 | [docs/05-质量/smoke/](../05-质量/smoke/)（`auth.http`、`qa-flow.http`）；`scripts/e2-regression.mjs`（E2 五项 API 回归，已合入；2026-12-08 复跑 21/22，唯一失败项为探针前提过期，已在 #214 修正） |
 
 ## 演示环境要求
 
