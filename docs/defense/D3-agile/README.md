@@ -3,6 +3,18 @@
 > 对应模板：答辩资料模板**模板 C**
 > 取数日期：2026-12-07　|　数据源：`origin/develop`
 
+## 零、与仓库既有 D3 材料的关系（先读）
+
+develop 上已存在另一套 D3 材料，本目录是**补充，不替换**它们：
+
+| 既有文件（保留不动） | 本目录对应物 | 关系 |
+| --- | --- | --- |
+| `docs/defense/D3-burndown-data.csv`、`D3-burndown.png`、`D3-burndown-gen.py`、`D3-burndown-说明.md` | `burndown/burndown-commits.csv`、`burndown/generate-burndown.{ps1,py}`、`burndown/README.md` | 既有版本按 **Issue 关闭数** 画燃尽；本目录按 **提交数** 另出序列，用于交叉验证节奏。**口径不同，不可互相替代。** |
+| `docs/defense/D3-agile-evidence-checklist.md` | `evidence-inventory.md` | 既有版是清单式；本目录是**逐日可补性判定表**，并给出「缺哪几周」的具体分布。 |
+| （无） | `standup-records.md` | **新增**：25 条站会补记，六项格式，每条挂真实提交哈希。 |
+
+**最终以哪套为准，由 PO 孔志敏决定。** 在决定前，两套并行存在，答辩引用时须说明取的是哪一份，避免同一指标出现两个数。
+
 ## 目录
 
 | 文件 | 内容 | 说明 |
