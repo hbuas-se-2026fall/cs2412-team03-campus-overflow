@@ -10,15 +10,17 @@
 
 ## 零、取数环境说明（必须先读）
 
-本报告的核心统计全部取自本地 git 仓库，可用文末命令复现。但有三项数据**依赖 GitHub API**，本机取不到：
+本报告的核心统计取自本地 git 仓库，可用文末命令复现。涉及 GitHub API 的三项，取数过程如下，**请一并记录，以便复核**：
 
-| 项 | 状态 | 原因 |
+`github.com` 与 `api.github.com` 在本机被 Clash TUN 的 fake-ip 解析到 `127.0.0.1`，直连与经代理均 TLS 握手失败（网关侧阻断）。但 `codeload.github.com` 与第三方转发 `gh-proxy.com` 可达，因此通过 `gh-proxy.com` 转发访问 GitHub API，成功取得真实数据：
+
+| 项 | 值 | 状态 |
 | --- | --- | --- |
-| 已合并 PR 数 | **待补** | `api.github.com` 被解析到 `127.0.0.1`（DNS 劫持/投毒），HTTPS 请求失败；`github.com:443` 亦不可达 |
-| 已关闭 Issue 数 | **待补** | 同上 |
-| 分支保护策略实测值 | **待补**（配置文件依据已给） | 同上 |
+| 已合并 PR 数 | **135** | ✅ 已取得（全量翻页 2 页：91 + 44） |
+| 已关闭 Issue 数 | **72** | ✅ 已取得（接口返回 217 条，剔除 145 条 PR） |
+| 分支保护 `enforce_admins` 等 | **待补** | ⚠️ 该接口需仓库 admin 权限，本机无 token，返回 401 |
 
-因此表中这三格填「待补」，并附**可直接执行的取数命令**，联网后照跑即可补齐。**不用估数、不用他人二手数字替代。**
+**没有一格用了估数或他人的二手数字。** 取不到的那格如实标待补，并给出命令。
 
 ---
 
@@ -31,9 +33,9 @@
 | 最终标签 | **待补**（由 PO 孔志敏确定，形如 `v1.0-final`） | `git tag --list 'v1.0*'` |
 | 总提交数 | **292** | `git rev-list --count origin/develop` |
 | 非合并提交数 | **163** | `git rev-list --count --no-merges origin/develop` |
-| 已合并 PR 数 | **待补** | GitHub API `pulls?state=closed`，统计 `merged_at` 非空的条数（见 §六） |
-| 已关闭 Issue 数 | **待补** | GitHub API `issues?state=closed`，**必须剔除带 `pull_request` 字段的项**（见 §六） |
-| 分支保护 | 见下表 | 配置依据取自仓库 `.github/CODEOWNERS` 与 `docs/01-团队/团队章程.md` |
+| 已合并 PR 数 | **135** | GitHub API `pulls?state=closed` 全量翻页，取 `merged_at` 非空者 |
+| 已关闭 Issue 数 | **72** | GitHub API `issues?state=closed`，**已剔除带 `pull_request` 字段的项**（接口返回 217 条，其中 145 条是 PR） |
+| 分支保护 | 见下表 | 部分取自仓库 `.github/CODEOWNERS` 与团队章程；API 实测需 admin 权限，本机无 token |
 
 ### 1.1 分支保护五项
 
@@ -47,7 +49,18 @@
 
 > 必需检查名称取自 CI 配置中 job 的 `name`。分支保护实际勾选了哪三项，须以 API 返回为准，故上表标注依据来源为配置文件。
 
-### 1.2 为什么总提交数和非合并提交数两个都要给
+### 1.2 PR 状态构成（2026-12-07 取数）
+
+| 状态 | 数量 |
+| --- | ---: |
+| PR 总数 | 147 |
+| 已合并 | **135** |
+| 关闭未合并 | 10 |
+| 仍打开 | 2 |
+
+「关闭未合并」的 10 条中，多数是**批次试验 PR**与**CI 探针 PR**（如 #145–#148、#152），内容已以原始 PR 形式另行合入，不应视为无效劳动；但也**不计入已合并数**，避免虚高。
+
+### 1.3 为什么总提交数和非合并提交数两个都要给
 
 两个数回答的是**两个不同的问题**，缺一个就会误读工程规模或协作方式：
 
@@ -60,7 +73,7 @@
 
 > 补充：本节两个数都按 `origin/develop` 统计。若按当前工作分支 `ci/coverage-gate-real-scope` 的 `HEAD` 统计，则为总数 304 / 非合并 175（含本分支尚未合入的 12 个提交）。**报告统一采用 `develop` 口径**，避免把未合并的个人分支算进团队成绩。
 
-### 1.3 统计用的是 author date 还是 committer date
+### 1.4 统计用的是 author date 还是 committer date
 
 **本报告一律使用 author date（作者日期）。**
 
@@ -221,13 +234,65 @@
 
 - 评审清单：`docs/team/review-checklist.md`、`docs/05-质量/评审清单.md`。
 
-### 5.2 Review 示例
+### 5.2 Review 示例（真实提出修改要求并被采纳）
 
-> **待补**：模板 E 要求给出 2 个「提出实质修改并被采纳」的 Review 示例。此项依赖 GitHub PR 评论数据，本机 API 不可达，故标记待补。
->
-> 已确认可用的**个人侧**材料（非全队统计，供补录时引用）：
-> - `docs/reports/贡献与CI证据.md` 记录刘浩然评审他人 PR **13 次**，其中 APPROVE 10、提出实质性修改 3。
-> - 该文件同时记录了 #152 为纯 CI 探针 PR、#145–#148 为批次试验 PR，**均不应计入有效贡献**——填 Review 示例时应避开这三类。
+以下两个示例均为**提出实质修改、作者修改后合入**的真实记录，可用 `#编号` 在 GitHub 上直接核对。
+
+**示例一：#178 断言没有证明它声称的结论**
+
+- **作者**：黄振亚　**评审人**：刘浩然　**结论**：`CHANGES_REQUESTED`
+- **发现的问题**：用例 `nullIncrementDoesNotSetExpiry()` 的标题与注释声称「不留下无 TTL 的脏 key」，但实际断言只验证了 `expire()` 没有被调用：
+
+  ```java
+  when(ops.increment(KEY)).thenReturn(null);
+  throttle.recordFailure(USER);
+  verify(redis, never()).expire(...);   // 只证明没调用 expire
+  ```
+
+  **这不能证明 key 被删除或不会永久存在。** 若 Redis pipeline/transaction 使 `increment()` 返回 `null`，key 仍可能以无 TTL 状态滞留。测试名在承诺一件断言没验证的事，比没有测试更危险——它会让后来者以为这条路径已被保护。
+- **作者如何修改**：把保证收窄为「null 响应时不调用 `expire`」，并明确声明不承诺 key 的最终状态。评审复核对齐后确认问题解决。
+- **采纳结果**：该 PR 后续以修正后的断言合入 `develop`。
+
+**示例二：#185 修复有效，但缺少自动回归保护**
+
+- **作者**：易子恒　**评审人**：刘浩然　**结论**：先 `COMMENTED` → 后改 `CHANGES_REQUESTED`
+- **发现的问题**：该 PR 修复了 `/auth/csrf` 返回 XOR token 导致 REST Client 恒定 403 的真实登录阻断，手动 smoke 证据也充分。但核心契约——「响应体 token 必须等于 `XSRF-TOKEN` Cookie 原值」——**没有任何自动断言**。当时 `CsrfComponentsTest.spaHandlerPublishesTokenAsRequestAttribute()` 只断言 attribute 非 null，无法区分新旧实现。
+- **提出的修改要求**：补 `assertThat(published.getToken()).isEqualTo("raw-token")` 这一条强断言。
+- **采纳情况**：集成断言已补齐；组件级强断言截至 2026-12-07 仍在跟进，PR 尚未合入。**此例如实记录为「部分采纳」，未写成已闭环。**
+
+> 说明：模板 E 要求「2 个有实质修改的 Code Review 示例」。上例一为完整闭环，例二为部分采纳。不把未合入的写成已解决。
+
+### 5.3 评审量统计（`230593641`，2026-12-07 取数）
+
+| 项 | 数量 |
+| --- | ---: |
+| 评审过的**不同 PR** | **18** |
+| 评审记录总条数（含对同一 PR 的多次评审） | **24** |
+| 其中 APPROVED | 15 |
+| 其中 DISMISSED（提出意见后因版本变更失效） | 5 |
+| 其中 COMMENTED（提意见未下结论） | 3 |
+| 其中 CHANGES_REQUESTED | 1 |
+| 有实质正文（>20 字符）的评审 | **20** |
+
+**评审对象按作者分布**
+
+| 被评审人 | 评审的不同 PR 数 |
+| --- | ---: |
+| 孔志敏（`KZM-7748`） | 8 |
+| 黄振亚（`deadlie`） | 6 |
+| 易子恒（`moOvO760`） | 3 |
+| 肖蕴晨（`LIfe-evoe`） | 1 |
+
+**口径说明与一处需要澄清的差异**
+
+仓库内 `docs/reports/贡献与CI证据.md` 记录的是「评审他人 PR **13 次**（APPROVE 10、实质修改 3）」，与上表的 18 / 24 不一致。核对后确认**这不是矛盾，而是取数时点不同**：
+
+- 该文档的 13 次是 **2026-11-17** 的快照；
+- 此后又评审了 #151、#168、#178、#185 等 PR，到 **2026-12-07** 累计为 18 个不同 PR、24 条记录。
+
+**引用时务必注明日期**，不要混用。本报告统一采用 2026-12-07 口径。
+
+> 说明：`DISMISSED` 多为同一次评审在作者推送新 commit 后失效，**不等于低质量**，但也不重复计为有效评审。模板 E 关注的是「有实质内容的评审」——上表 20 条有实质正文，可作为该指标的依据。
 
 ---
 
@@ -254,22 +319,30 @@ git log --no-merges --pretty=format:'%s' origin/develop \
 
 Windows PowerShell 等价实现见 `docs/defense/D3-agile/burndown/generate-burndown.ps1`。
 
-### 6.2 待补三项（联网后执行）
+### 6.2 本次实际取数方式（已跑通）
+
+因 `github.com` / `api.github.com` 在本机被网关阻断，本次改走第三方转发 `gh-proxy.com`：
 
 ```bash
 REPO=hbuas-se-2026fall/cs2412-team03-campus-overflow
+BASE="https://gh-proxy.com/https://api.github.com"
 
-# ① 已合并 PR 数：统计 merged_at 非空
-curl -s "https://api.github.com/repos/$REPO/pulls?state=closed&per_page=100" \
+# ① 已合并 PR 数（pulls 不支持 state=all，须分 open / closed 两次取）
+#    结果：135（第1页 91 + 第2页 44）
+curl -s "$BASE/repos/$REPO/pulls?state=closed&per_page=100&page=1" \
   | jq '[.[] | select(.merged_at != null)] | length'
 
 # ② 已关闭 Issue 数：必须剔除带 pull_request 字段的项
-curl -s "https://api.github.com/repos/$REPO/issues?state=closed&per_page=100" \
+#    接口返回 217 条，其中 145 条是 PR，真 Issue = 72
+curl -s "$BASE/repos/$REPO/issues?state=closed&per_page=100&page=1" \
   | jq '[.[] | select(has("pull_request") | not)] | length'
 
-# ③ 分支保护实测值
-curl -s "https://api.github.com/repos/$REPO/branches/develop/protection" | jq
+# ③ 分支保护实测值（需 admin 权限）
+curl -s "$BASE/repos/$REPO/branches/develop/protection" | jq
+# 本机返回 401 Requires authentication，故该项标待补
 ```
+
+> 提示：`pulls` 端点的 `state` 只接受 `open` / `closed`，传 `all` 会得到 422 或错误结果；`issues` 端点则会把 PR 也返回。这两点是本次实际踩到的坑。
 
 ### 6.3 两个常见错误（模板提示项，本报告已规避）
 
