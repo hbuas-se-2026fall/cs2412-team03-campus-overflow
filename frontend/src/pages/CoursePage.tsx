@@ -7,6 +7,7 @@ interface CourseRow {
   code: string;
   name: string;
   term: string;
+  myRole?: string; // <--- 新增：后端返回的角色字段
 }
 
 /** 后端分页接口返回 `{ items, total }`，老接口直接返回数组，两种都要兼容。 */
@@ -40,7 +41,7 @@ export default function CoursePage() {
           setMyData([]);
         })
         .finally(() => setLoading(false)),
-    [],
+    []
   );
 
   useEffect(() => {
@@ -65,29 +66,55 @@ export default function CoursePage() {
     {
       title: '操作',
       key: 'action',
-      render: (_: unknown, record: CourseRow) => (
-        <Button type="primary" onClick={() => void handleJoin(record.id)}>
-          加入课程
-        </Button>
-      ),
+      render: (_: unknown, record: CourseRow) => {
+        // 优先读后端返回的 myRole，如果老接口没给，降级用 myData 反推兜底
+        const isJoined =
+          record.myRole || myData.some((c) => c.id === record.id);
+
+        if (isJoined) {
+          return (
+            <span style={{ color: '#52c41a', fontWeight: 'bold' }}>已加入</span>
+          );
+        }
+
+        return (
+          <Button type="primary" onClick={() => void handleJoin(record.id)}>
+            加入课程
+          </Button>
+        );
+      },
     },
   ];
 
   return (
-    <div style={{ padding: 24 }}>
+    <div className="course-page-wrapper">
       <h2>课程中心</h2>
       <Tabs
         items={[
           {
             key: 'all',
             label: '所有课程',
-            children: <Table<CourseRow> dataSource={allData} columns={columns} loading={loading} rowKey="id" />,
+            children: (
+              <Table<CourseRow>
+                dataSource={allData}
+                columns={columns}
+                loading={loading}
+                rowKey="id"
+                scroll={{ x: 'max-content' }}
+              />
+            ),
           },
           {
             key: 'my',
             label: '我的课程',
             children: (
-              <Table<CourseRow> dataSource={myData} columns={columns.slice(0, 3)} loading={loading} rowKey="id" />
+              <Table<CourseRow>
+                dataSource={myData}
+                columns={columns.slice(0, 3)} // 我的课程不需要操作列
+                loading={loading}
+                rowKey="id"
+                scroll={{ x: 'max-content' }}
+              />
             ),
           },
         ]}

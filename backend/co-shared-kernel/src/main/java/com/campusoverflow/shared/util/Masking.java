@@ -16,10 +16,14 @@ public final class Masking {
 
     /** 邮箱：保留首字符与域名，例如 alice@campus.edu → a***@campus.edu。 */
     public static String email(String value) {
-        if (value == null || !value.contains("@")) {
+        if (value == null) {
             return "***";
         }
         int at = value.indexOf('@');
+        if (at <= 0) {
+            // 无 @、或 @ 出现在开头（本地部分为空）时无首字符可保留，整体脱敏
+            return "***";
+        }
         return value.charAt(0) + "***" + value.substring(at);
     }
 }
