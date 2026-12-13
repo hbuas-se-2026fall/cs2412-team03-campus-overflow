@@ -115,54 +115,78 @@ function RequireRole({
   return children;
 }
 
+function AppContent() {
+  const { me, loading } = useAuth();
+
+  if (loading) return <p className="muted">加载中…</p>;
+
+  // 未登录：只渲染登录/注册页，其他路径一律重定向到 /login。
+  if (!me) {
+    return (
+      <main>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </main>
+    );
+  }
+
+  return (
+    <>
+      <Header />
+      <main>
+        <Routes>
+          <Route path="/" element={<QuestionListPage />} />
+          <Route path="/courses" element={<CoursePage />} />
+          <Route path="/questions/:id" element={<QuestionDetailPage />} />
+          <Route
+            path="/ask"
+            element={
+              <RequireAuth>
+                <AskPage />
+              </RequireAuth>
+            }
+          />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route
+            path="/notifications"
+            element={
+              <RequireAuth>
+                <NotificationsPage />
+              </RequireAuth>
+            }
+          />
+
+          {/* --- 新增：受保护的路由 --- */}
+          <Route
+            path="/admin/users"
+            element={
+              <RequireRole roles={['ADMIN']}>
+                <AdminUsersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher/courses"
+            element={
+              <RequireRole roles={['TEACHER']}>
+                <TeacherCoursesPage />
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </main>
+    </>
+  );
+}
+
 export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Header />
-        <main>
-          <Routes>
-            <Route path="/" element={<QuestionListPage />} />
-            <Route path="/courses" element={<CoursePage />} />
-            <Route path="/questions/:id" element={<QuestionDetailPage />} />
-            <Route
-              path="/ask"
-              element={
-                <RequireAuth>
-                  <AskPage />
-                </RequireAuth>
-              }
-            />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/leaderboard" element={<LeaderboardPage />} />
-            <Route
-              path="/notifications"
-              element={
-                <RequireAuth>
-                  <NotificationsPage />
-                </RequireAuth>
-              }
-            />
-
-            {/* --- 新增：受保护的路由 --- */}
-            <Route
-              path="/admin/users"
-              element={
-                <RequireRole roles={['ADMIN']}>
-                  <AdminUsersPage />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/teacher/courses"
-              element={
-                <RequireRole roles={['TEACHER']}>
-                  <TeacherCoursesPage />
-                </RequireRole>
-              }
-            />
-          </Routes>
-        </main>
+        <AppContent />
       </AuthProvider>
     </BrowserRouter>
   );

@@ -13,6 +13,23 @@ vi.mock('./auth', async (importOriginal) => {
 });
 
 describe('App 路由守卫', () => {
+  it('未登录时只显示登录/注册页，不渲染问题导航', () => {
+    (authModule.useAuth as any).mockReturnValue({
+      me: null,
+      loading: false,
+      login: vi.fn(),
+      logout: vi.fn(),
+    });
+
+    window.history.pushState({}, '', '/questions/42');
+    render(<App />);
+
+    expect(screen.getByText('学号 / 工号')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: '问题' })
+    ).not.toBeInTheDocument();
+  });
+
   it('学生角色访问 /admin/users 会被拦截显示 403', () => {
     // 模拟当前登录角色是 STUDENT
     (authModule.useAuth as any).mockReturnValue({
