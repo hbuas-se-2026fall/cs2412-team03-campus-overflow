@@ -92,6 +92,7 @@ export const api = {
   }) => request<{ id: number }>('POST', '/v1/questions', body),
   deleteQuestion: (id: number) =>
     request<void>('DELETE', `/v1/questions/${id}`),
+  deleteAnswer: (id: number) => request<void>('DELETE', `/v1/answers/${id}`),
   answer: (questionId: number, body: string) =>
     request<{ id: number }>('POST', `/v1/questions/${questionId}/answers`, {
       body,

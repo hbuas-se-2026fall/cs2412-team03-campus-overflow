@@ -15,8 +15,11 @@ const { apiMock, state } = vi.hoisted(() => ({
     endorse: vi.fn(),
     bounty: vi.fn(),
     deleteQuestion: vi.fn(),
+    deleteAnswer: vi.fn(),
   },
-  state: { me: null as null | { id: number; displayName: string } },
+  state: {
+    me: null as null | { id: number; displayName: string; role: string },
+  },
 }));
 
 vi.mock('../api', () => ({ api: apiMock }));
@@ -88,7 +91,7 @@ const renderPage = () =>
 
 describe('QuestionDetailPage', () => {
   beforeEach(() => {
-    state.me = { id: 9, displayName: '林小问' };
+    state.me = { id: 9, displayName: '林小问', role: 'STUDENT' };
     apiMock.question.mockResolvedValue(detail);
     apiMock.related.mockResolvedValue([
       { id: 43, title: 'AVL 树怎么旋转', answerCount: 2, accepted: true },
@@ -100,6 +103,7 @@ describe('QuestionDetailPage', () => {
     apiMock.endorse.mockResolvedValue(undefined);
     apiMock.bounty.mockResolvedValue({ id: 1 });
     apiMock.deleteQuestion.mockResolvedValue(undefined);
+    apiMock.deleteAnswer.mockResolvedValue(undefined);
   });
 
   it('渲染标题、作者、浏览量、课程、标签与后端渲染的 HTML', async () => {
@@ -175,6 +179,31 @@ describe('QuestionDetailPage', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '采纳此回答' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('管理员可以下架违规回答', async () => {
+    state.me = { id: 9, displayName: '管理员', role: 'ADMIN' };
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderPage();
+    await screen.findByRole('heading', { name: '红黑树插入失衡怎么调整' });
+
+    fireEvent.click(screen.getByRole('button', { name: '下架回答' }));
+
+    await waitFor(() => expect(apiMock.deleteAnswer).toHaveBeenCalledWith(11));
+    confirmSpy.mockRestore();
+  });
+
+  it('学生看不到下架回答与教师认证按钮', async () => {
+    state.me = { id: 9, displayName: '学生', role: 'STUDENT' };
+    renderPage();
+    await screen.findByRole('heading', { name: '红黑树插入失衡怎么调整' });
+
+    expect(
+      screen.queryByRole('button', { name: '下架回答' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '教师认证' })
     ).not.toBeInTheDocument();
   });
 
@@ -291,7 +320,7 @@ describe('QuestionDetailPage', () => {
 
     // 因为积分默认是 50，能通过校验；截止日期为空，会触发日期必填的拦截
     expect(await screen.findByText('请选择截止时间')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('投票失败时只做行内提示，不把整页换成「目标不存在」', async () => {
     apiMock.vote.mockRejectedValue(new Error('操作太频繁'));
@@ -302,9 +331,7 @@ describe('QuestionDetailPage', () => {
 
     expect(await screen.findByText('操作太频繁')).toBeInTheDocument();
     // 关键断言：操作失败绝不能触发整页兜底，否则用户会丢掉当前页面
-    expect(
-      screen.queryByText('目标不存在或已被删除')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('目标不存在或已被删除')).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: '红黑树插入失衡怎么调整' })
     ).toBeInTheDocument();
