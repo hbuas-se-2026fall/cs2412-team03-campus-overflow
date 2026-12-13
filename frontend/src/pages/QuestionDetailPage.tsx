@@ -103,9 +103,8 @@ export function QuestionDetailPage() {
 
   if (!q) return <p className="muted">加载中…</p>;
 
-  const canManage = q.permissions.canManage;
-  // 教师/管理员可以下架违规回答；学生只能编辑/删除自己的内容。
-  const canModerate = !!me && (me.role === 'TEACHER' || me.role === 'ADMIN');
+  // 后端 canManage 已按 canManageCourse 计算：教师需管理该课程，管理员恒 true。
+  const canModerate = !!me && q.permissions.canManage;
 
   return (
     <div className="layout">
@@ -184,7 +183,7 @@ export function QuestionDetailPage() {
               onDone={load}
               canComment={!!me}
             />
-            {canManage && (
+            {!!me && (
               <button className="link" onClick={() => setIsBountyOpen(true)}>
                 发起悬赏
               </button>

@@ -155,7 +155,7 @@ describe('QuestionDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('没有权限时不显示编辑、删除、悬赏与采纳', async () => {
+  it('没有权限时不显示编辑、删除与采纳', async () => {
     apiMock.question.mockResolvedValue({
       ...detail,
       permissions: {
@@ -173,9 +173,6 @@ describe('QuestionDetailPage', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '删除' })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: '发起悬赏' })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '采纳此回答' })
@@ -196,6 +193,10 @@ describe('QuestionDetailPage', () => {
 
   it('学生看不到下架回答与教师认证按钮', async () => {
     state.me = { id: 9, displayName: '学生', role: 'STUDENT' };
+    apiMock.question.mockResolvedValue({
+      ...detail,
+      permissions: { ...detail.permissions, canManage: false },
+    });
     renderPage();
     await screen.findByRole('heading', { name: '红黑树插入失衡怎么调整' });
 

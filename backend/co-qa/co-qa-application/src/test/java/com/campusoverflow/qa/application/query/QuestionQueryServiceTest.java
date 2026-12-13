@@ -180,13 +180,31 @@ class QuestionQueryServiceTest {
         when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.empty());
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of());
         when(readModel.findMyVotes(99L, QUESTION_ID, List.of())).thenReturn(Map.of());
+        when(identity.canManageCourse(99L, 3L)).thenReturn(true);
         when(renderer.toSafeHtml(any())).thenReturn("html");
 
         QuestionDetailView view = service.detail(QUESTION_ID, teacher);
 
         assertThat(view.permissions().canEdit()).isFalse();
         assertThat(view.permissions().canAccept()).isTrue();
+        assertThat(view.permissions().canManage()).isTrue();
         assertThat(view.bodyHtml()).isEqualTo("html");
+    }
+
+    @Test
+    void detailTeacherWithoutCourseManagementCannotManageOrAccept() {
+        Actor teacher = new Actor(99L, "李老师", Role.TEACHER);
+        when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, null)));
+        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.empty());
+        when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of());
+        when(readModel.findMyVotes(99L, QUESTION_ID, List.of())).thenReturn(Map.of());
+        when(identity.canManageCourse(99L, 3L)).thenReturn(false);
+        when(renderer.toSafeHtml(any())).thenReturn("html");
+
+        QuestionDetailView view = service.detail(QUESTION_ID, teacher);
+
+        assertThat(view.permissions().canManage()).isFalse();
+        assertThat(view.permissions().canAccept()).isFalse();
     }
 
     @Test
