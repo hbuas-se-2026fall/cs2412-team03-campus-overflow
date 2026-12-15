@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommentService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.application.command</a> &gt; <span class="el_source">CommentService.java</span></div><h1>CommentService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.application.command;
+
+import com.campusoverflow.qa.api.event.CommentPostedEvent;
+import com.campusoverflow.qa.domain.Answer;
+import com.campusoverflow.qa.domain.AnswerRepository;
+import com.campusoverflow.qa.domain.Comment;
+import com.campusoverflow.qa.domain.CommentRepository;
+import com.campusoverflow.qa.domain.Question;
+import com.campusoverflow.qa.domain.QuestionRepository;
+import com.campusoverflow.qa.domain.TargetType;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.event.EventIds;
+import com.campusoverflow.shared.event.IntegrationEventPublisher;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Clock;
+import java.time.Instant;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 用例：评论与二级回复。评论中的 @昵称 由 Discovery 解析并发送提醒。 */
+@Service
+public class CommentService {
+
+    private final CommentRepository comments;
+    private final QuestionRepository questions;
+    private final AnswerRepository answers;
+    private final IntegrationEventPublisher events;
+    private final Clock clock;
+
+    public CommentService(CommentRepository comments, QuestionRepository questions, AnswerRepository answers,
+<span class="fc" id="L31">                          IntegrationEventPublisher events, Clock clock) {</span>
+<span class="fc" id="L32">        this.comments = comments;</span>
+<span class="fc" id="L33">        this.questions = questions;</span>
+<span class="fc" id="L34">        this.answers = answers;</span>
+<span class="fc" id="L35">        this.events = events;</span>
+<span class="fc" id="L36">        this.clock = clock;</span>
+<span class="fc" id="L37">    }</span>
+
+    @Transactional
+    public long post(Actor actor, PostCommentCommand cmd) {
+<span class="fc" id="L41">        TargetType type = cmd.targetType();</span>
+<span class="fc" id="L42">        long targetId = cmd.targetId();</span>
+        // 评论必须先挂在一个存在且未删除的内容上；同时解析出所属问题，供事件与通知使用。
+<span class="fc" id="L44">        long questionId = resolveQuestionId(type, targetId);</span>
+
+<span class="fc" id="L46">        Comment parent = null;</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (cmd.parentId() != null) {</span>
+<span class="fc" id="L48">            parent = comments.findById(cmd.parentId())</span>
+<span class="pc" id="L49">                    .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4003&quot;, &quot;父评论不存在&quot;));</span>
+        }
+
+<span class="fc" id="L52">        Instant now = clock.instant();</span>
+        // 「只支持一层回复」「父评论必须同目标」由聚合根判定（QA-1017 / QA-1018）。
+<span class="fc" id="L54">        Comment saved = comments.save(</span>
+<span class="fc" id="L55">                Comment.post(type, targetId, questionId, actor.userId(), parent, cmd.body(), now));</span>
+
+<span class="fc" id="L57">        events.publish(new CommentPostedEvent(EventIds.next(), now, saved.id(), questionId,</span>
+<span class="fc" id="L58">                actor.userId(), saved.body()));</span>
+<span class="fc" id="L59">        return saved.id();</span>
+    }
+
+    /** 校验被评论内容存在且未删除，返回其所属问题 ID（评论问题本身时即为其自身 ID）。 */
+    private long resolveQuestionId(TargetType type, long targetId) {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (type == TargetType.QUESTION) {</span>
+<span class="fc" id="L65">            Question question = questions.findById(targetId)</span>
+<span class="pc" id="L66">                    .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在&quot;));</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            if (question.isDeleted()) {</span>
+<span class="nc" id="L68">                throw new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在或已被删除&quot;);</span>
+            }
+<span class="fc" id="L70">            return question.id();</span>
+        }
+<span class="fc" id="L72">        Answer answer = answers.findById(targetId)</span>
+<span class="fc" id="L73">                .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4002&quot;, &quot;回答不存在&quot;));</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (answer.isDeleted()) {</span>
+<span class="nc" id="L75">            throw new NotFoundException(&quot;QA-4002&quot;, &quot;回答不存在或已被删除&quot;);</span>
+        }
+<span class="fc" id="L77">        return answer.questionId();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

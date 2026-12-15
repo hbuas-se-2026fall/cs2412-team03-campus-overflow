@@ -63,6 +63,23 @@ class IdentityApiImplTest {
     }
 
     @Test
+    void findActiveUsers跨页返回公开摘要并排除禁用账号() {
+        for (int id = 1; id <= 55; id++) {
+            users.given(id, "T" + String.format("%04d", id), "用户" + id,
+                    "u" + id + "@example.com", Role.STUDENT, id >= 53);
+        }
+        users.get(52).disable(IdentityTestFixtures.admin(999));
+
+        List<UserSummary> active = api.findActiveUsers();
+
+        assertThat(active).hasSize(54);
+        assertThat(active).extracting(UserSummary::id)
+                .doesNotHaveDuplicates()
+                .contains(1L, 51L, 53L, 55L)
+                .doesNotContain(52L);
+    }
+
+    @Test
     void findByDisplayName用于提及解析() {
         users.given(USER_ID, "20240001", "林小问", "lin@example.com", Role.STUDENT, false);
 

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Notification.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.notification</a> &gt; <span class="el_source">Notification.java</span></div><h1>Notification.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.notification;
+
+import com.campusoverflow.shared.domain.ForbiddenException;
+import java.time.Instant;
+import java.util.Objects;
+
+/** 站内通知。(sourceEventId, recipientId) 唯一，事件重复投递不会产生重复通知。 */
+public class Notification {
+
+    private Long id;
+    private final long recipientId;
+    private final NotificationType type;
+    private final String title;
+    private final String link;
+    private final String sourceEventId;
+    private boolean read;
+    private final Instant createdAt;
+
+    private Notification(Long id, long recipientId, NotificationType type, String title, String link,
+<span class="fc" id="L20">                         String sourceEventId, boolean read, Instant createdAt) {</span>
+<span class="fc" id="L21">        this.id = id;</span>
+<span class="fc" id="L22">        this.recipientId = recipientId;</span>
+<span class="fc" id="L23">        this.type = Objects.requireNonNull(type);</span>
+<span class="fc" id="L24">        this.title = title;</span>
+<span class="fc" id="L25">        this.link = link;</span>
+<span class="fc" id="L26">        this.sourceEventId = Objects.requireNonNull(sourceEventId);</span>
+<span class="fc" id="L27">        this.read = read;</span>
+<span class="fc" id="L28">        this.createdAt = createdAt;</span>
+<span class="fc" id="L29">    }</span>
+
+    public static Notification create(long recipientId, NotificationType type, String title, String link,
+                                      String sourceEventId, Instant now) {
+<span class="fc" id="L33">        return new Notification(null, recipientId, type, title, link, sourceEventId, false, now);</span>
+    }
+
+    public static Notification reconstitute(Long id, long recipientId, NotificationType type, String title,
+                                            String link, String sourceEventId, boolean read, Instant createdAt) {
+<span class="fc" id="L38">        return new Notification(id, recipientId, type, title, link, sourceEventId, read, createdAt);</span>
+    }
+
+    /** 只有收件人本人能标记已读；重复标记保持幂等。 */
+    public void markRead(long actorId) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (actorId != recipientId) {</span>
+<span class="fc" id="L44">            throw new ForbiddenException(&quot;DIS-3001&quot;, &quot;只能标记自己的通知为已读&quot;);</span>
+        }
+<span class="fc" id="L46">        this.read = true;</span>
+<span class="fc" id="L47">    }</span>
+
+    public void assignId(long id) {
+<span class="fc" id="L50">        this.id = id;</span>
+<span class="fc" id="L51">    }</span>
+
+<span class="fc" id="L53">    public Long id() { return id; }</span>
+<span class="fc" id="L54">    public long recipientId() { return recipientId; }</span>
+<span class="fc" id="L55">    public NotificationType type() { return type; }</span>
+<span class="fc" id="L56">    public String title() { return title; }</span>
+<span class="fc" id="L57">    public String link() { return link; }</span>
+<span class="fc" id="L58">    public String sourceEventId() { return sourceEventId; }</span>
+<span class="fc" id="L59">    public boolean read() { return read; }</span>
+<span class="fc" id="L60">    public Instant createdAt() { return createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

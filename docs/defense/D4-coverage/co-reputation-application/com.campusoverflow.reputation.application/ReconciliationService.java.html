@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReconciliationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.application</a> &gt; <span class="el_source">ReconciliationService.java</span></div><h1>ReconciliationService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.application;
+
+import com.campusoverflow.reputation.domain.LedgerRepository;
+import com.campusoverflow.reputation.domain.ReputationAccount;
+import com.campusoverflow.reputation.domain.ReputationAccountRepository;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 适应度函数 FF-8：对账——每个账户的声誉必须等于其流水之和。 */
+@Service
+public class ReconciliationService {
+
+<span class="fc" id="L18">    public record Mismatch(long userId, int accountReputation, long ledgerSum) {</span>
+    }
+
+    private final ReputationAccountRepository accounts;
+    private final LedgerRepository ledger;
+
+<span class="fc" id="L24">    public ReconciliationService(ReputationAccountRepository accounts, LedgerRepository ledger) {</span>
+<span class="fc" id="L25">        this.accounts = accounts;</span>
+<span class="fc" id="L26">        this.ledger = ledger;</span>
+<span class="fc" id="L27">    }</span>
+
+    /**
+     * 双向对账，两个方向都要查，否则会漏掉另一半错误：
+     * &lt;ol&gt;
+     *   &lt;li&gt;账户余额 ≠ 该用户流水之和（余额被绕过账本改过，或流水丢了一条）；&lt;/li&gt;
+     *   &lt;li&gt;有流水但没有账户（开户事件丢失）；&lt;/li&gt;
+     * &lt;/ol&gt;
+     * 结果按 userId 升序返回，便于对账报告在多轮之间比对。
+     */
+    @Transactional(readOnly = true)
+    public List&lt;Mismatch&gt; reconcile() {
+<span class="fc" id="L39">        Map&lt;Long, Long&gt; sums = ledger.sumByUser();</span>
+<span class="fc" id="L40">        List&lt;Mismatch&gt; mismatches = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L41">        Set&lt;Long&gt; seen = new HashSet&lt;&gt;();</span>
+
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        for (ReputationAccount account : accounts.findAll()) {</span>
+<span class="fc" id="L44">            seen.add(account.userId());</span>
+<span class="fc" id="L45">            long sum = sums.getOrDefault(account.userId(), 0L);</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">            if (sum != account.reputation()) {</span>
+<span class="fc" id="L47">                mismatches.add(new Mismatch(account.userId(), account.reputation(), sum));</span>
+            }
+<span class="fc" id="L49">        }</span>
+
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        for (Map.Entry&lt;Long, Long&gt; entry : sums.entrySet()) {</span>
+<span class="pc bpc" id="L52" title="1 of 4 branches missed.">            if (!seen.contains(entry.getKey()) &amp;&amp; entry.getValue() != 0L) {</span>
+<span class="fc" id="L53">                mismatches.add(new Mismatch(entry.getKey(), 0, entry.getValue()));</span>
+            }
+<span class="fc" id="L55">        }</span>
+
+<span class="fc" id="L57">        mismatches.sort((a, b) -&gt; Long.compare(a.userId(), b.userId()));</span>
+<span class="fc" id="L58">        return mismatches;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

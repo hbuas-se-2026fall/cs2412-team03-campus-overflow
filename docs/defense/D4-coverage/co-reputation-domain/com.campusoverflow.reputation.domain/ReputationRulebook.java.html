@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReputationRulebook.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.domain</a> &gt; <span class="el_source">ReputationRulebook.java</span></div><h1>ReputationRulebook.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.domain;
+
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import com.campusoverflow.shared.security.Role;
+
+/**
+ * 声誉规则手册——把“游戏规则”集中在一处，便于课堂讨论与参数调整。
+ * &lt;ul&gt;
+ *   &lt;li&gt;回答被采纳 +15（自问自答被采纳不加分）；&lt;/li&gt;
+ *   &lt;li&gt;被赞 +10，被踩 −2；改投、撤销按“新效果 − 旧效果”计算增量；&lt;/li&gt;
+ *   &lt;li&gt;反作弊：每人每个自然日（UTC）因被投票获得的正向声誉最多 200。&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+public final class ReputationRulebook {
+
+    public static final int ACCEPTED = 15;
+    public static final int UPVOTE = 10;
+    public static final int DOWNVOTE = -2;
+    public static final int DAILY_VOTE_CAP = 200;
+
+    private ReputationRulebook() {
+    }
+
+    /** 单张票的效果：赞成 +10，反对 −2，无票 0。 */
+    public static int voteEffect(int value) {
+<span class="fc bfc" id="L26" title="All 4 branches covered.">        return switch (value) {</span>
+<span class="fc" id="L27">            case 1 -&gt; UPVOTE;</span>
+<span class="fc" id="L28">            case -1 -&gt; DOWNVOTE;</span>
+<span class="fc" id="L29">            case 0 -&gt; 0;</span>
+<span class="fc" id="L30">            default -&gt; throw new BusinessRuleException(&quot;REP-1001&quot;, &quot;投票值只能是 +1、-1 或 0&quot;);</span>
+        };
+    }
+
+    /**
+     * 改投/撤销的增量 = 新票效果 − 旧票效果。
+     * 这样 +1 → −1 得到 −12（−2 减去 10），而不是单看新票的 −2。
+     */
+    public static int voteDelta(int oldValue, int newValue) {
+<span class="fc" id="L39">        return voteEffect(newValue) - voteEffect(oldValue);</span>
+    }
+
+    public static int acceptedDelta(long answerAuthorId, long questionAuthorId) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        return answerAuthorId == questionAuthorId ? 0 : ACCEPTED;</span>
+    }
+
+    /** 对正向投票增量应用每日上限；负向增量不受限。 */
+    public static int applyDailyCap(int delta, int positiveVoteGainToday) {
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        if (delta &lt;= 0) {</span>
+<span class="fc" id="L49">            return delta;</span>
+        }
+<span class="fc" id="L51">        int remaining = Math.max(0, DAILY_VOTE_CAP - Math.max(0, positiveVoteGainToday));</span>
+<span class="fc" id="L52">        return Math.min(delta, remaining);</span>
+    }
+
+    /** 开户时发放的悬赏积分（与声誉是两种不同的“货币”）。 */
+    public static int initialPoints(Role role) {
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        return role == Role.STUDENT ? 0 : 1000;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

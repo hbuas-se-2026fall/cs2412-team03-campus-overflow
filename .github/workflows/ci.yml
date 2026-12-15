@@ -15,11 +15,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 改动范围识别（Issue #117）：纯文档 PR 只改 docs/** 或 *.md 时，跳过后端/前端/镜像/Sonar。
+  #
+  # 为什么不用 on.pull_request.paths-ignore：
+  #   一旦在 workflow 触发层按路径过滤，job 根本不会出现，「后端构建与验证」这类
+  #   必需检查会永远停在 pending，PR 反而卡死——这比多跑 10 分钟更糟。
+  #   所以这里让 job 照常出现，只是用 job 级 if 让它 skipped；GitHub 把 skipped
+  #   视为「已完成」，不会阻塞合并。
+  #
+  # 为什么不用 dorny/paths-filter：
+  #   本仓库 Actions 额度紧张，少引一个第三方 action 就少一份供应链与版本维护成本；
+  #   git diff 足够，且失败时默认走「不是纯文档」这一安全侧（宁可多跑，不可漏跑）。
+  changes:
+    name: 改动范围识别
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        name: 判断是否只有文档改动
+        run: |
+          set -uo pipefail
+          files=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}" >/dev/null 2>&1 || true
+            files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" 2>/dev/null)
+          else
+            files=$(git diff --name-only HEAD~1...HEAD 2>/dev/null)
+            [ -n "$files" ] || files=$(git show --pretty="" --name-only HEAD 2>/dev/null)
+          fi
+
+          echo "改动文件："
+          if [ -n "$files" ]; then echo "$files" | sed 's/^/  /'; else echo "  (未取到，按非文档处理)"; fi
+
+          # 全部命中 docs/ 或 *.md 才算纯文档；取不到文件列表一律走安全侧。
+          docs_only=false
+          if [ -n "$files" ] && ! grep -qvE '^(docs/|.*\.md$)' <<< "$files"; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "→ docs_only=$docs_only"
+
   backend:
     name: 后端构建与验证
     runs-on: ubuntu-latest
     # 实测约 8-10 分钟；给 20 分钟上限，避免异常卡死把额度烧满
     timeout-minutes: 20
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -83,6 +131,8 @@ jobs:
     name: 前端构建
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,8 +162,15 @@ jobs:
     name: 容器镜像构建
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [backend, frontend]
-    if: github.event_name == 'push'
+    needs: [changes, backend, frontend]
+    # 纯文档 PR 不需要出镜像；push 到 develop 时 changes 的 docs_only 也会正确算出，
+    # 所以合并一次纯文档 PR 不会白烧一次镜像构建。
+    if: |
+      always() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      github.event_name == 'push' &&
+      needs.backend.result != 'failure' &&
+      needs.frontend.result != 'failure'
     steps:
       - uses: actions/checkout@v4
       - name: 构建后端镜像
@@ -134,8 +191,14 @@ jobs:
     runs-on: ubuntu-latest
     # 起临时 SonarQube 容器 + 全量扫描，实测 5-6 分钟
     timeout-minutes: 20
-    needs: [backend]
-    if: github.event_name == 'pull_request'
+    needs: [changes, backend]
+    # 这是全流水线最耗额度的一环（起容器 + 全量扫描）。文档 PR 上没有任何 Java 改动，
+    # 扫出来的 new code 为空，门禁必然通过，等于白烧 5-6 分钟。
+    if: |
+      always() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      github.event_name == 'pull_request' &&
+      needs.backend.result == 'success'
     steps:
       - uses: actions/checkout@v4
         with:

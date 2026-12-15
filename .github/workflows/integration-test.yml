@@ -2,7 +2,9 @@
 #
 # 分层验收，避免用一个「大而全」的用例把两个不同阶段的规格混在一起：
 #   1) lab7-acceptance：#34 的三条验收标准（真实 MySQL 容器 / DB 数据正确 / 不依赖本地环境）
-#      由 QuestionPersistenceIT 覆盖，是阻断性门禁，PR 上必须绿。
+#      由 QuestionPersistenceIT 覆盖，是阻断性门禁，PR 上必须绿；同 job 一并运行
+#      CsrfIntegrationIT（#185 的 CSRF 回归保护），该 IT 合入前不存在，靠
+#      failIfNoSpecifiedTests=false 跳过、报告校验也只在其源码存在时才要求报告。
 #   2) s3-end-to-end：CampusOverflowFlowIT 覆盖「采纳 → 声誉 → 搜索 → 通知」完整链路，
 #      目前依赖的 S3 业务实现仍是 TODO 骨架（ReputationQueryService.profile /
 #      DiscoveryQueryService.search / NotificationService.list / BadgeService.grant 等）。
@@ -48,7 +50,7 @@ jobs:
       - name: 运行 #34 验收用例
         run: |
           mvn -B -f backend/pom.xml verify -pl co-bootstrap \
-            -Dit.test=QuestionPersistenceIT \
+            -Dit.test=QuestionPersistenceIT,CsrfIntegrationIT \
             -Dfailsafe.failIfNoSpecifiedTests=false \
             -Dsurefire.failIfNoSpecifiedTests=false \
             -Djacoco.skip=true
@@ -62,6 +64,19 @@ jobs:
             exit 1
           fi
           grep -E 'testsuite name=|tests="' "$f" | head -2
+          # CsrfIntegrationIT 随 #185 合入才存在：源码在则必须有报告（防假绿），
+          # 不在则跳过，避免 #185 合入前误红。
+          csrf_src=$(find backend/co-bootstrap/src/test -name CsrfIntegrationIT.java -print -quit)
+          if [ -n "$csrf_src" ]; then
+            cf=$(find backend/co-bootstrap/target/failsafe-reports -name 'TEST-*CsrfIntegrationIT.xml' -print -quit 2>/dev/null)
+            if [ -z "$cf" ] || [ ! -s "$cf" ]; then
+              echo "::error::未生成 CsrfIntegrationIT 报告，集成测试没有真正执行"
+              exit 1
+            fi
+            grep -E 'testsuite name=|tests="' "$cf" | head -2
+          else
+            echo "::notice::CsrfIntegrationIT 尚未合入（#185），跳过其报告校验"
+          fi
 
       - name: 归档验收报告
         if: always()

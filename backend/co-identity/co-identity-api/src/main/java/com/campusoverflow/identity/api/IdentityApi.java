@@ -1,6 +1,7 @@
 package com.campusoverflow.identity.api;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -14,6 +15,9 @@ public interface IdentityApi {
 
     /** 批量查询，避免 N+1。返回 Map 的 key 为用户 ID，不存在的 ID 不会出现在结果中。 */
     Map<Long, UserSummary> findUsers(Collection<Long> userIds);
+
+    /** 活跃用户的公开摘要，用于需要覆盖零声誉用户的总榜；不包含禁用账号或个人凭据。 */
+    List<UserSummary> findActiveUsers();
 
     Optional<UserSummary> findByDisplayName(String displayName);
 

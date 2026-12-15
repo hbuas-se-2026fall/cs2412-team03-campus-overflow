@@ -139,13 +139,15 @@ public class QuestionQueryService {
         // (注意：如果 CourseRefView 构造参数报错，按 Alt+Enter 看看它需要什么)
 
         // 7. 构造 PermissionsView
-        // 简单逻辑：作者能编辑/删除；如果只有作者能采纳，按需调整
+        // 课程管理权限以后端 canManageCourse 为准：ADMIN 恒 true；TEACHER 需在该课程成员表中且 role().canManage()。
         boolean isAuthor = actorOrNull != null && actorOrNull.userId() == row.authorId();
+        boolean actorManagesCourse = actorOrNull != null
+                && identity.canManageCourse(actorOrNull.userId(), row.courseId());
         PermissionsView permissions = new PermissionsView(
                 isAuthor, // canEdit
                 isAuthor, // canDelete
-                isAuthor || (actorOrNull != null && actorOrNull.role().name().equals("TEACHER")), // canAccept
-                actorOrNull != null // canVote
+                isAuthor || actorManagesCourse, // canAccept
+                actorManagesCourse // canManage
         );
         // (注意：按 Alt+Enter 看看 PermissionsView 的构造器到底需要几个 boolean)
 

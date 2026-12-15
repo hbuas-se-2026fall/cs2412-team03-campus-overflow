@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BadgePolicy.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.domain</a> &gt; <span class="el_source">BadgePolicy.java</span></div><h1>BadgePolicy.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.domain;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+/** 徽章授予规则（纯函数，易于测试与扩展）。 */
+public final class BadgePolicy {
+
+    private BadgePolicy() {
+    }
+
+    /** 回答被采纳数达标即授予：1 个给「初露锋芒」，累计 10 个给「解惑达人」。 */
+    public static Set&lt;BadgeType&gt; forAcceptedCount(long acceptedCount) {
+<span class="fc" id="L14">        Set&lt;BadgeType&gt; badges = EnumSet.noneOf(BadgeType.class);</span>
+<span class="fc bfc" id="L15" title="All 2 branches covered.">        if (acceptedCount &gt;= 1) {</span>
+<span class="fc" id="L16">            badges.add(BadgeType.FIRST_ACCEPTED);</span>
+        }
+<span class="fc bfc" id="L18" title="All 2 branches covered.">        if (acceptedCount &gt;= 10) {</span>
+<span class="fc" id="L19">            badges.add(BadgeType.HELPER_10);</span>
+        }
+<span class="fc" id="L21">        return badges;</span>
+    }
+
+    /** 声誉跨过 100 / 1000 的门槛时授予。 */
+    public static Set&lt;BadgeType&gt; forReputation(int reputation) {
+<span class="fc" id="L26">        Set&lt;BadgeType&gt; badges = EnumSet.noneOf(BadgeType.class);</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (reputation &gt;= 100) {</span>
+<span class="fc" id="L28">            badges.add(BadgeType.REPUTATION_100);</span>
+        }
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (reputation &gt;= 1000) {</span>
+<span class="fc" id="L31">            badges.add(BadgeType.REPUTATION_1000);</span>
+        }
+<span class="fc" id="L33">        return badges;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

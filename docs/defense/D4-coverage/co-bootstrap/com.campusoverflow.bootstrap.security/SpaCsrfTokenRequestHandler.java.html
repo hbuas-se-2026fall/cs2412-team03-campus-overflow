@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SpaCsrfTokenRequestHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">CampusOverflow :: Bootstrap（启动装配）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.bootstrap.security</a> &gt; <span class="el_source">SpaCsrfTokenRequestHandler.java</span></div><h1>SpaCsrfTokenRequestHandler.java</h1><pre class="source lang-java linenums">package com.campusoverflow.bootstrap.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.function.Supplier;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
+import org.springframework.util.StringUtils;
+
+/**
+ * SPA 场景的 CSRF 处理器（Spring Security 官方文档推荐写法）：
+ * 前端从 XSRF-TOKEN Cookie 读取原始 token 放入请求头 → 按原始值校验；
+ * 服务端渲染表单提交的参数 → 按 BREACH 防护的 XOR 掩码值校验。
+ */
+<span class="fc" id="L17">final class SpaCsrfTokenRequestHandler extends CsrfTokenRequestAttributeHandler {</span>
+
+<span class="fc" id="L19">    private final CsrfTokenRequestHandler delegate = new XorCsrfTokenRequestAttributeHandler();</span>
+
+    @Override
+    public void handle(HttpServletRequest request, HttpServletResponse response, Supplier&lt;CsrfToken&gt; csrfToken) {
+<span class="fc" id="L23">        this.delegate.handle(request, response, csrfToken);</span>
+<span class="fc" id="L24">    }</span>
+
+    @Override
+    public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        if (StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))) {</span>
+<span class="fc" id="L29">            return super.resolveCsrfTokenValue(request, csrfToken);</span>
+        }
+<span class="fc" id="L31">        return this.delegate.resolveCsrfTokenValue(request, csrfToken);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

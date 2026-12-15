@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VoteService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.application.command</a> &gt; <span class="el_source">VoteService.java</span></div><h1>VoteService.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.application.command;
+
+import com.campusoverflow.qa.api.event.VoteCastEvent;
+import com.campusoverflow.qa.domain.Answer;
+import com.campusoverflow.qa.domain.AnswerRepository;
+import com.campusoverflow.qa.domain.Question;
+import com.campusoverflow.qa.domain.QuestionRepository;
+import com.campusoverflow.qa.domain.TargetType;
+import com.campusoverflow.qa.domain.Vote;
+import com.campusoverflow.qa.domain.VoteRepository;
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import com.campusoverflow.shared.domain.NotFoundException;
+import com.campusoverflow.shared.event.EventIds;
+import com.campusoverflow.shared.event.IntegrationEventPublisher;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 用例：投票 / 改投 / 撤销（value ∈ {-1, 0, 1}，0 表示撤销）。
+ * 发布的事件同时携带旧值与新值，下游据此计算声誉增量。
+ */
+@Service
+public class VoteService {
+
+    private final VoteRepository votes;
+    private final QuestionRepository questions;
+    private final AnswerRepository answers;
+    private final IntegrationEventPublisher events;
+    private final Clock clock;
+
+    public VoteService(VoteRepository votes, QuestionRepository questions, AnswerRepository answers,
+<span class="fc" id="L36">                       IntegrationEventPublisher events, Clock clock) {</span>
+<span class="fc" id="L37">        this.votes = votes;</span>
+<span class="fc" id="L38">        this.questions = questions;</span>
+<span class="fc" id="L39">        this.answers = answers;</span>
+<span class="fc" id="L40">        this.events = events;</span>
+<span class="fc" id="L41">        this.clock = clock;</span>
+<span class="fc" id="L42">    }</span>
+
+<span class="fc" id="L44">    public record VoteResult(int myVote, int scoreDelta) {</span>
+    }
+
+<span class="fc" id="L47">    private record Target(long authorId, long questionId) {</span>
+    }
+
+    /**
+     * 幂等 PUT：同一票值重复提交不产生增量，也不重复发事件；0 表示撤销（删除票记录）。
+     * 增量按「新值 − 旧值」计算，因此改投 +1 → -1 得到 -2 而不是 -1，撤销同理。
+     */
+    @Transactional
+    public VoteResult cast(Actor actor, TargetType type, long targetId, int value) {
+<span class="fc bfc" id="L56" title="All 6 branches covered.">        if (value != -1 &amp;&amp; value != 0 &amp;&amp; value != 1) {</span>
+<span class="fc" id="L57">            throw new BusinessRuleException(&quot;QA-1016&quot;, &quot;投票值只能是 +1、-1，或 0 表示撤销&quot;);</span>
+        }
+<span class="fc" id="L59">        Instant now = clock.instant();</span>
+<span class="fc" id="L60">        Target target = resolve(type, targetId);</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (actor.is(target.authorId())) {</span>
+<span class="fc" id="L62">            throw new BusinessRuleException(&quot;QA-1015&quot;, &quot;不能给自己的内容投票&quot;);</span>
+        }
+
+<span class="fc" id="L65">        Optional&lt;Vote&gt; existing = votes.find(actor.userId(), type, targetId);</span>
+
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        if (value == 0) {</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (existing.isEmpty()) {</span>
+<span class="fc" id="L69">                return new VoteResult(0, 0);</span>
+            }
+<span class="fc" id="L71">            Vote vote = existing.get();</span>
+<span class="fc" id="L72">            int previous = vote.value();</span>
+<span class="fc" id="L73">            votes.delete(vote);</span>
+<span class="fc" id="L74">            adjustScore(type, targetId, -previous);</span>
+<span class="fc" id="L75">            publish(now, type, targetId, target, actor, previous, 0);</span>
+<span class="fc" id="L76">            return new VoteResult(0, -previous);</span>
+        }
+
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (existing.isPresent()) {</span>
+<span class="fc" id="L80">            Vote vote = existing.get();</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (vote.value() == value) {</span>
+<span class="fc" id="L82">                return new VoteResult(value, 0);</span>
+            }
+<span class="fc" id="L84">            int previous = vote.change(value, now);</span>
+<span class="fc" id="L85">            votes.save(vote);</span>
+<span class="fc" id="L86">            int delta = value - previous;</span>
+<span class="fc" id="L87">            adjustScore(type, targetId, delta);</span>
+<span class="fc" id="L88">            publish(now, type, targetId, target, actor, previous, value);</span>
+<span class="fc" id="L89">            return new VoteResult(value, delta);</span>
+        }
+
+<span class="fc" id="L92">        Vote created = Vote.cast(actor.userId(), target.authorId(), type, targetId, value, now);</span>
+<span class="fc" id="L93">        votes.save(created);</span>
+<span class="fc" id="L94">        adjustScore(type, targetId, value);</span>
+<span class="fc" id="L95">        publish(now, type, targetId, target, actor, 0, value);</span>
+<span class="fc" id="L96">        return new VoteResult(value, value);</span>
+    }
+
+    /** 解析被投内容：返回作者（自投票判定与声誉结算需要）与所属问题（事件与索引需要）。 */
+    private Target resolve(TargetType type, long targetId) {
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (type == TargetType.QUESTION) {</span>
+<span class="fc" id="L102">            Question question = questions.findById(targetId)</span>
+<span class="fc" id="L103">                    .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在&quot;));</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            if (question.isDeleted()) {</span>
+<span class="fc" id="L105">                throw new NotFoundException(&quot;QA-4001&quot;, &quot;问题不存在或已被删除&quot;);</span>
+            }
+<span class="fc" id="L107">            return new Target(question.authorId(), question.id());</span>
+        }
+<span class="fc" id="L109">        Answer answer = answers.findById(targetId)</span>
+<span class="fc" id="L110">                .orElseThrow(() -&gt; new NotFoundException(&quot;QA-4002&quot;, &quot;回答不存在&quot;));</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        if (answer.isDeleted()) {</span>
+<span class="fc" id="L112">            throw new NotFoundException(&quot;QA-4002&quot;, &quot;回答不存在或已被删除&quot;);</span>
+        }
+<span class="fc" id="L114">        return new Target(answer.authorId(), answer.questionId());</span>
+    }
+
+    /** 分数是反规范化计数器，用原子增量维护；增量为 0 时不发 SQL。 */
+    private void adjustScore(TargetType type, long targetId, int delta) {
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (delta == 0) {</span>
+<span class="nc" id="L120">            return;</span>
+        }
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (type == TargetType.QUESTION) {</span>
+<span class="fc" id="L123">            questions.adjustScore(targetId, delta);</span>
+        } else {
+<span class="fc" id="L125">            answers.adjustScore(targetId, delta);</span>
+        }
+<span class="fc" id="L127">    }</span>
+
+    private void publish(Instant now, TargetType type, long targetId, Target target, Actor actor,
+                         int oldValue, int newValue) {
+<span class="fc" id="L131">        events.publish(new VoteCastEvent(EventIds.next(), now, type.name(), targetId, target.authorId(),</span>
+<span class="fc" id="L132">                actor.userId(), target.questionId(), oldValue, newValue));</span>
+<span class="fc" id="L133">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -6,8 +6,12 @@ import com.campusoverflow.identity.api.UserSummary;
 import com.campusoverflow.identity.domain.CourseRepository;
 import com.campusoverflow.identity.domain.User;
 import com.campusoverflow.identity.domain.UserRepository;
+import com.campusoverflow.shared.page.PageRequest;
+import com.campusoverflow.shared.page.PageResult;
 import com.campusoverflow.shared.security.Role;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -41,6 +45,21 @@ public class IdentityApiImpl implements IdentityApi {
         return users.findAllById(userIds.stream().distinct().toList()).stream()
                 .map(IdentityApiImpl::toSummary)
                 .collect(Collectors.toMap(UserSummary::id, Function.identity()));
+    }
+
+    @Override
+    public List<UserSummary> findActiveUsers() {
+        List<UserSummary> result = new ArrayList<>();
+        for (boolean verified : List.of(false, true)) {
+            int pageNumber = 1;
+            PageResult<User> page;
+            do {
+                page = users.findByVerified(verified, new PageRequest(pageNumber, PageRequest.MAX_SIZE));
+                page.items().stream().filter(User::canLogin).map(IdentityApiImpl::toSummary).forEach(result::add);
+                pageNumber++;
+            } while (pageNumber <= page.totalPages());
+        }
+        return List.copyOf(result);
     }
 
     @Override

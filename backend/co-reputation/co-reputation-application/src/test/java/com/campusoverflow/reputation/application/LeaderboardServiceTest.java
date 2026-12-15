@@ -64,18 +64,23 @@ class LeaderboardServiceTest {
     }
 
     @Test
-    void allBoardReadsAccountsSortsDescendingAndFiltersNonPositiveScores() {
-        var accounts = new FakeAccounts(new LinkedHashMap<>(Map.of(3L, 40, 4L, 0)));
-        accounts.reputations.put(5L, 120);
-        var identity = new FakeIdentity(Map.of(5L, new UserSummary(5, "王老师", Role.TEACHER, true, "计算机工程学院")));
+    void allBoardIncludesActiveZeroUsersFiltersNegativeScoresAndSortsTiesDeterministically() {
+        var accounts = new FakeAccounts(new LinkedHashMap<>(Map.of(3L, 40, 4L, 0, 5L, 120, 6L, -5, 7L, 0)));
+        var identity = new FakeIdentity(Map.of(
+                3L, new UserSummary(3, "甲", Role.STUDENT, false, "计算机工程学院"),
+                4L, new UserSummary(4, "乙", Role.STUDENT, false, "计算机工程学院"),
+                5L, new UserSummary(5, "王老师", Role.TEACHER, true, "计算机工程学院"),
+                6L, new UserSummary(6, "丙", Role.STUDENT, false, "计算机工程学院"),
+                7L, new UserSummary(7, "丁", Role.STUDENT, false, "计算机工程学院"),
+                8L, new UserSummary(8, "戊", Role.STUDENT, false, "计算机工程学院")));
         var service = new LeaderboardService(new FakeStore(), accounts, identity, new FakeProcessed(), CLOCK);
 
         List<LeaderboardEntryView> top = service.top(LeaderboardPeriod.ALL, 10);
 
-        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactly(5L, 3L);
-        assertThat(top.get(0).rank()).isEqualTo(1);
-        assertThat(top.get(0).score()).isEqualTo(120);
-        assertThat(top.get(1).displayName()).isEqualTo("未知用户"); // 用户信息缺失时不隐藏榜单，只降级名字
+        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactly(5L, 3L, 4L, 7L, 8L);
+        assertThat(top).extracting(LeaderboardEntryView::rank).containsExactly(1, 2, 3, 4, 5);
+        assertThat(top).extracting(LeaderboardEntryView::score).containsExactly(120L, 40L, 0L, 0L, 0L);
+        assertThat(top).extracting(LeaderboardEntryView::userId).doesNotHaveDuplicates();
     }
 
     @Test
@@ -90,6 +95,110 @@ class LeaderboardServiceTest {
         assertThat(service.top(LeaderboardPeriod.WEEK, -1)).isEmpty();
     }
 
+    // ---------- PO 验收口径：week / month / term / all 四个周期行为一致 ----------
+
+    @Test
+    void everyPeriodIncludesActiveZeroScoreUsersKeepsZeroAndHidesNegative() {
+        for (LeaderboardPeriod period : List.of(LeaderboardPeriod.WEEK, LeaderboardPeriod.MONTH,
+                LeaderboardPeriod.TERM, LeaderboardPeriod.ALL)) {
+            var store = new FakeStore();
+            store.entries = List.of(
+                    new LeaderboardStore.Entry(2, 150),   // 高分
+                    new LeaderboardStore.Entry(3, 0),     // ZSET 里显式的 0 分
+                    new LeaderboardStore.Entry(4, -20),   // 负分必须隐藏
+                    new LeaderboardStore.Entry(5, 90));
+            var accounts = new FakeAccounts(new LinkedHashMap<>(Map.of(2L, 150, 3L, 0, 4L, -20, 5L, 90, 6L, 0)));
+            var identity = new FakeIdentity(new LinkedHashMap<>(Map.of(
+                    2L, new UserSummary(2, "乙", Role.STUDENT, false, "计算机工程学院"),
+                    3L, new UserSummary(3, "丙", Role.STUDENT, false, "计算机工程学院"),
+                    4L, new UserSummary(4, "丁", Role.STUDENT, false, "计算机工程学院"),
+                    5L, new UserSummary(5, "戊", Role.STUDENT, false, "计算机工程学院"),
+                    // 6 号从没产生过声誉变化，只存在于活跃用户表
+                    6L, new UserSummary(6, "己", Role.STUDENT, false, "计算机工程学院"))));
+            var service = new LeaderboardService(store, accounts, identity, new FakeProcessed(), CLOCK);
+
+            List<LeaderboardEntryView> top = service.top(period, 10);
+
+            assertThat(top).as("period=%s", period)
+                    .extracting(LeaderboardEntryView::userId)
+                    .containsExactly(2L, 5L, 3L, 6L);
+            assertThat(top).as("period=%s 的分数", period)
+                    .extracting(LeaderboardEntryView::score)
+                    .containsExactly(150L, 90L, 0L, 0L);
+            assertThat(top).as("period=%s 的名次", period)
+                    .extracting(LeaderboardEntryView::rank)
+                    .containsExactly(1, 2, 3, 4);
+        }
+    }
+
+    @Test
+    void defaultWeeklyBoardShowsZeroReputationUser() {
+        // 对应 PO 原话：默认周榜也要能看到 0 声誉用户
+        var store = new FakeStore();
+        store.entries = List.of();
+        var identity = new FakeIdentity(new LinkedHashMap<>(Map.of(
+                11L, new UserSummary(11, "新同学", Role.STUDENT, false, "计算机工程学院"))));
+        var service = new LeaderboardService(store, new FakeAccounts(Map.of()), identity, new FakeProcessed(), CLOCK);
+
+        assertThat(service.top(LeaderboardPeriod.WEEK, 10))
+                .containsExactly(new LeaderboardEntryView(1, 11, "新同学", false, 0));
+    }
+
+    @Test
+    void tiesAreBrokenByUserIdSoOrderingIsStableAcrossRedraws() {
+        var store = new FakeStore();
+        store.entries = List.of(
+                new LeaderboardStore.Entry(30, 50),
+                new LeaderboardStore.Entry(10, 50),
+                new LeaderboardStore.Entry(20, 50));
+        var identity = new FakeIdentity(mapUsers(10, 20, 30));
+        var service = new LeaderboardService(store, new FakeAccounts(Map.of()), identity, new FakeProcessed(), CLOCK);
+
+        assertThat(service.top(LeaderboardPeriod.MONTH, 10))
+                .extracting(LeaderboardEntryView::userId)
+                .containsExactly(10L, 20L, 30L);
+        // 再跑一次必须完全一致，不能依赖 HashMap/ZSET 的遍历顺序
+        assertThat(service.top(LeaderboardPeriod.MONTH, 10))
+                .extracting(LeaderboardEntryView::userId)
+                .containsExactly(10L, 20L, 30L);
+    }
+
+    @Test
+    void periodBoardStillRespectsLimitAfterAddingZeroUsers() {
+        var store = new FakeStore();
+        store.entries = List.of(new LeaderboardStore.Entry(1, 300), new LeaderboardStore.Entry(2, 200));
+        var identity = new FakeIdentity(mapUsers(1, 2, 3, 4, 5, 6, 7));
+        var service = new LeaderboardService(store, new FakeAccounts(Map.of()), identity, new FakeProcessed(), CLOCK);
+
+        List<LeaderboardEntryView> top = service.top(LeaderboardPeriod.TERM, 3);
+
+        // 前两名正分 + 一个 0 分（同分按 userId 升序，取 3 号）
+        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactly(1L, 2L, 3L);
+        assertThat(top).extracting(LeaderboardEntryView::rank).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void inactiveUserWithScoreStaysVisibleButInactiveZeroUsersAreNotInvented() {
+        var store = new FakeStore();
+        // 99 号已不在活跃表里，但有真实分数；不应因为不活跃就被抹掉
+        store.entries = List.of(new LeaderboardStore.Entry(99, 80));
+        var identity = new FakeIdentity(mapUsers(1));
+        var service = new LeaderboardService(store, new FakeAccounts(Map.of()), identity, new FakeProcessed(), CLOCK);
+
+        assertThat(service.top(LeaderboardPeriod.WEEK, 10))
+                .extracting(LeaderboardEntryView::userId)
+                .containsExactly(99L, 1L);
+        assertThat(service.top(LeaderboardPeriod.WEEK, 10).get(0).displayName()).isEqualTo("未知用户");
+    }
+
+    private static Map<Long, UserSummary> mapUsers(long... ids) {
+        Map<Long, UserSummary> users = new LinkedHashMap<>();
+        for (long id : ids) {
+            users.put(id, new UserSummary(id, "用户" + id, Role.STUDENT, false, "计算机工程学院"));
+        }
+        return users;
+    }
+
     @Test
     void limitIsCappedSoACallerCannotAskForUnboundedScan() {
         var store = new FakeStore();
@@ -101,6 +210,25 @@ class LeaderboardServiceTest {
         assertThat(store.lastLimit).isEqualTo(100);
     }
 
+    @Test
+    void allBoardReturnsEveryActiveUserBeyondLimitAndBatchesAccountReads() {
+        Map<Long, UserSummary> users = new LinkedHashMap<>();
+        List<Long> expectedIds = new ArrayList<>();
+        for (long id = 1; id <= 501; id++) {
+            users.put(id, new UserSummary(id, "用户" + id, Role.STUDENT, false, "计算机工程学院"));
+            expectedIds.add(id);
+        }
+        var accounts = new FakeAccounts(Map.of(1L, 100));
+        var service = new LeaderboardService(new FakeStore(), accounts, new FakeIdentity(users),
+                new FakeProcessed(), CLOCK);
+
+        List<LeaderboardEntryView> top = service.top(LeaderboardPeriod.ALL, 20);
+
+        assertThat(top).hasSize(501);
+        assertThat(top).extracting(LeaderboardEntryView::userId).containsExactlyElementsOf(expectedIds);
+        assertThat(accounts.requestedBatchSizes).containsExactly(500, 1);
+    }
+
     // ---------------- fakes ----------------
 
     private static final class FakeStore implements LeaderboardStore {
@@ -109,6 +237,8 @@ class LeaderboardServiceTest {
 
         final List<Call> increments = new ArrayList<>();
         List<Entry> weekEntries = List.of();
+        /** 任意周期的 ZSET 内容；未单独设置时回退到 weekEntries。 */
+        List<Entry> entries = null;
         int lastLimit = -1;
 
         @Override
@@ -119,7 +249,7 @@ class LeaderboardServiceTest {
         @Override
         public List<Entry> top(LeaderboardPeriod period, Instant at, int limit) {
             lastLimit = limit;
-            return weekEntries;
+            return entries != null ? entries : weekEntries;
         }
     }
 
@@ -134,6 +264,7 @@ class LeaderboardServiceTest {
 
     private static final class FakeAccounts implements ReputationAccountRepository {
         final Map<Long, Integer> reputations = new LinkedHashMap<>();
+        final List<Integer> requestedBatchSizes = new ArrayList<>();
 
         FakeAccounts(Map<Long, Integer> seed) {
             reputations.putAll(seed);
@@ -147,6 +278,7 @@ class LeaderboardServiceTest {
 
         @Override
         public List<ReputationAccount> findAllByUserId(Collection<Long> userIds) {
+            requestedBatchSizes.add(userIds.size());
             List<ReputationAccount> result = new ArrayList<>();
             userIds.forEach(id -> findByUserId(id).ifPresent(result::add));
             return result;
@@ -188,6 +320,11 @@ class LeaderboardServiceTest {
             Map<Long, UserSummary> result = new LinkedHashMap<>();
             userIds.forEach(id -> findUser(id).ifPresent(u -> result.put(id, u)));
             return result;
+        }
+
+        @Override
+        public List<UserSummary> findActiveUsers() {
+            return List.copyOf(users.values());
         }
 
         @Override

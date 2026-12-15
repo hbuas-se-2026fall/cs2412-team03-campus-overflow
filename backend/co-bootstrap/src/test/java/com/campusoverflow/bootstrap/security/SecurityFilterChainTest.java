@@ -243,4 +243,52 @@ class SecurityFilterChainTest {
         assertThat(res.getHeader("WWW-Authenticate")).isNull();
         assertThat(res.getHeader("Location")).isNull();
     }
+
+    // ---------- 安全响应头（Issue #172）----------
+
+    /**
+     * 三条头的业务含义各不同，所以要分开断言，不能只断一条：
+     * <ul>
+     *   <li>{@code X-Content-Type-Options: nosniff} —— 阻止浏览器按内容猜 MIME，防「上传的图片被当成脚本执行」；</li>
+     *   <li>{@code X-Frame-Options: DENY} —— 禁止被 iframe 嵌套，防点击劫持；</li>
+     *   <li>{@code Referrer-Policy} —— 跨站时不泄露完整 URL（学号等可能出现在路径里）。</li>
+     * </ul>
+     *
+     * <p>此前的测试只断言了 CSP 与 Referrer-Policy，前两条一直是「靠 Spring Security 默认值兜着」——
+     * 一旦有人为了排查问题加上 {@code .headers(h -> h.disable())} 或改
+     * {@code frameOptions().sameOrigin()}，CI 不会红。
+     */
+    @Test
+    void 响应携带nosniff与DENY帧选项() throws Exception {
+        MockHttpServletResponse res = mvc.perform(get("/api/v1/leaderboard")).andReturn().getResponse();
+
+        assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(res.getHeader("X-Frame-Options")).isEqualTo("DENY");
+    }
+
+    /**
+     * 认证失败路径也要带这些头。只测 200 响应是不够的：
+     * 越权/未认证响应若缺 {@code nosniff}，攻击者仍可在被嵌套的页面里读取错误信息。
+     */
+    @Test
+    void 未认证的错误响应同样携带安全头() throws Exception {
+        MockHttpServletResponse res = mvc.perform(get("/api/v1/me/probe")).andReturn().getResponse();
+
+        assertThat(res.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(res.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(res.getHeader("Referrer-Policy")).isNotNull();
+    }
+
+    /**
+     * CSP 的 {@code frame-ancestors 'none'} 与 X-Frame-Options 是同一意图的两代标准，
+     * 现代浏览器看前者、老浏览器看后者。两条必须同时存在，只留一条等于放弃一半用户。
+     */
+    @Test
+    void CSP的frameAncestors与XFrameOptions同时生效() throws Exception {
+        MockHttpServletResponse res = mvc.perform(get("/api/v1/leaderboard")).andReturn().getResponse();
+
+        assertThat(res.getHeader("Content-Security-Policy")).contains("frame-ancestors 'none'");
+        assertThat(res.getHeader("X-Frame-Options")).isEqualTo("DENY");
+    }
 }

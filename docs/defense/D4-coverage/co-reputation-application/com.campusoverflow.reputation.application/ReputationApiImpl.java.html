@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReputationApiImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Reputation 声誉与激励 :: application（用例编排）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.reputation.application</a> &gt; <span class="el_source">ReputationApiImpl.java</span></div><h1>ReputationApiImpl.java</h1><pre class="source lang-java linenums">package com.campusoverflow.reputation.application;
+
+import com.campusoverflow.reputation.api.ReputationApi;
+import com.campusoverflow.reputation.api.ReputationSummary;
+import com.campusoverflow.reputation.domain.ReputationAccount;
+import com.campusoverflow.reputation.domain.ReputationAccountRepository;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class ReputationApiImpl implements ReputationApi {
+
+    private final ReputationAccountRepository accounts;
+
+<span class="fc" id="L20">    public ReputationApiImpl(ReputationAccountRepository accounts) {</span>
+<span class="fc" id="L21">        this.accounts = accounts;</span>
+<span class="fc" id="L22">    }</span>
+
+    @Override
+    public ReputationSummary summary(long userId) {
+<span class="fc" id="L26">        int reputation = accounts.findByUserId(userId).map(ReputationAccount::reputation).orElse(0);</span>
+<span class="fc" id="L27">        return new ReputationSummary(userId, reputation);</span>
+    }
+
+    /**
+     * 批量查询声誉，避免排行榜之类的页面 N+1。
+     * 没有账户的用户也保留在结果里、声誉记 0，调用方不必再写 {@code getOrDefault}。
+     */
+    @Override
+    public Map&lt;Long, Integer&gt; reputations(Collection&lt;Long&gt; userIds) {
+<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (userIds == null || userIds.isEmpty()) {</span>
+<span class="fc" id="L37">            return Map.of();</span>
+        }
+<span class="fc" id="L39">        Map&lt;Long, Integer&gt; result = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        for (Long id : new LinkedHashSet&lt;&gt;(userIds)) {</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">            if (id != null) {</span>
+<span class="fc" id="L42">                result.put(id, 0);</span>
+            }
+<span class="fc" id="L44">        }</span>
+<span class="fc" id="L45">        accounts.findAllByUserId(result.keySet()).forEach(a -&gt; result.put(a.userId(), a.reputation()));</span>
+<span class="fc" id="L46">        return Map.copyOf(result);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

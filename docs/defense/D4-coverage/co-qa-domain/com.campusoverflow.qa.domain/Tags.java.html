@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Tags.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.domain</a> &gt; <span class="el_source">Tags.java</span></div><h1>Tags.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.domain;
+
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import java.util.Collection;
+import java.util.List;
+
+/** 问题的标签集合。1..5 个，保存时统一转小写并去重；空集合或超限均抛业务异常。 */
+<span class="fc" id="L8">public record Tags(List&lt;String&gt; names) {</span>
+
+    // 每个问题最多 5 个标签（去重后的有效标签数）
+    private static final int MAX = 5;
+
+    /**
+     * 工厂方法：创建 Tags 对象，并在构造时完成数据清洗（去 #、小写、去重）。
+     *
+     * &lt;p&gt;清洗后的数量必须落在 1..MAX，越界抛 {@link BusinessRuleException}。
+     * 规格由 {@code QuestionTest.Posting.requiresOneToFiveTags} 固化：超过 5 个
+     * 标签是非法输入，不能被 .limit(MAX) 静默截断——那会让用户以为 6 个标签
+     * 都保存成功了。按团队章程「红测试是规格说明」，此处修实现而不是改测试。
+     */
+    public static Tags of(Collection&lt;String&gt; raw) {
+<span class="fc bfc" id="L22" title="All 4 branches covered.">        if (raw == null || raw.isEmpty()) {</span>
+<span class="fc" id="L23">            throw new BusinessRuleException(&quot;QA-1005&quot;, &quot;每个问题需要 1-&quot; + MAX + &quot; 个标签&quot;);</span>
+        }
+
+        // 过滤空值 -&gt; 去 # 号 -&gt; 去空格 -&gt; 转小写 -&gt; 去重
+<span class="fc" id="L27">        List&lt;String&gt; cleaned = raw.stream()</span>
+<span class="fc bfc" id="L28" title="All 4 branches covered.">                .filter(t -&gt; t != null &amp;&amp; !t.isBlank())</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">                .map(t -&gt; t.startsWith(&quot;#&quot;) ? t.substring(1) : t)</span>
+<span class="fc" id="L30">                .map(String::trim)</span>
+<span class="fc" id="L31">                .map(String::toLowerCase)</span>
+<span class="fc" id="L32">                .distinct()</span>
+<span class="fc" id="L33">                .toList();</span>
+
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (cleaned.isEmpty()) {</span>
+<span class="fc" id="L36">            throw new BusinessRuleException(&quot;QA-1005&quot;, &quot;每个问题需要 1-&quot; + MAX + &quot; 个标签&quot;);</span>
+        }
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (cleaned.size() &gt; MAX) {</span>
+<span class="fc" id="L39">            throw new BusinessRuleException(&quot;QA-1005&quot;,</span>
+<span class="fc" id="L40">                    &quot;每个问题最多 &quot; + MAX + &quot; 个标签，实际 &quot; + cleaned.size() + &quot; 个&quot;);</span>
+        }
+
+<span class="fc" id="L43">        return new Tags(cleaned);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
