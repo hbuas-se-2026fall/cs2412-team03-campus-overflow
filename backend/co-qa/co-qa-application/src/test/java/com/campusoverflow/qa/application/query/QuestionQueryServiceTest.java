@@ -228,7 +228,7 @@ class QuestionQueryServiceTest {
     void detailTeacherWithoutCourseManagementCannotManageOrAccept() {
         Actor teacher = new Actor(99L, "李老师", Role.TEACHER);
         when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, null)));
-        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.empty());
+        when(identity.findUsers(any())).thenReturn(Map.of());
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of());
         when(readModel.findMyVotes(99L, QUESTION_ID, List.of())).thenReturn(Map.of());
         when(identity.canManageCourse(99L, 3L)).thenReturn(false);
