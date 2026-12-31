@@ -1,0 +1,65 @@
+======================================================
+证据编号 : A-6
+用途     : 第3章 表5「问题详情页：回答作者由逐条查询改为批量查询（合并 N+1）」的真实优化提交
+提交时间 : 2027-01-01 00:07:27 +0800
+提交哈希 : f814a144be00f4dddce956efa6b708f82f7dff34（短 f814a14）
+分支     : feat/detail-batch-author-lookup（基于 develop 483bb61，未直接改 develop/main）
+PR       : https://github.com/hbuas-se-2026fall/cs2412-team03-campus-overflow/pull/237 （未自合，待队友 review）
+作者     : deadlie（黄振亚）
+------------------------------------------------------
+一、改动文件（git show --stat f814a14）
+ backend/co-qa/co-qa-application/src/main/java/com/campusoverflow/qa/application/query/QuestionQueryService.java | 25 ++++++++----
+ backend/co-qa/co-qa-application/src/test/java/com/campusoverflow/qa/application/query/QuestionQueryServiceTest.java | 47 ++++++++++++++++++----
+ 2 files changed, 58 insertions(+), 14 deletions(-)
+
+改法：QuestionQueryService.detail() 原来是「问题作者 1 次 findUser + 每条回答作者 1 次 findUser + 认证者 1 次 findUser」；
+改为先把问题作者、每条回答作者、认证者的 id 收进 LinkedHashSet，再调用 IdentityApi.findUsers(Collection<Long>) 一次查回，
+内存里按 id 取 UserSummary（取不到仍回退为「已注销用户」）。接口出参与返回内容不变。
+
+二、测试（2027-01-01 00:03，mvn -B -pl co-qa/co-qa-application test）
+ Tests run: 54, Failures: 0, Errors: 0, Skipped: 0   BUILD SUCCESS
+ - QuestionQueryServiceTest 10 个用例通过（detail 相关用例打桩由 findUser 改为 findUsers）
+ - 新增 detailLooksUpAllAuthorsInOneBatch：断言 3 个作者 id 只触发 1 次 findUsers(ids={7,8,9})，且不再调用 findUser
+
+三、制品与字节码核对
+ 优化前 campus-overflow-before.jar  sha256=34b32fa9baeda1e9…（develop 483bb61 构建）
+ 优化后 campus-overflow-after.jar   sha256=e3b2cdc4d5d3b06b…（f814a14 构建，mvn clean install -DskipTests -Djacoco.skip=true）
+ javap -c QuestionQueryService（BOOT-INF/lib/co-qa-application-0.1.0-SNAPSHOT.jar 内）：
+   优化前 invokeinterface IdentityApi.findUser 3 处、IdentityApi.findUsers 1 处（列表场景）
+   优化后 invokeinterface IdentityApi.findUser 0 处、IdentityApi.findUsers 2 处（列表 + 详情）
+
+四、SQL 轨迹对照（MySQL general_log，匿名 GET /api/v1/questions/1，q1=红黑树，2 条回答含采纳与教师认证）
+ [优化前 483bb61，16:02:57 UTC，11 条语句 / 业务 SELECT 6 条]
+  SET SESSION TRANSACTION READ ONLY
+  SET autocommit=0
+  SELECT id, author_id, course_id, title, body AS body, accepted_answer_id, score, answer_count, view_… FROM qa_question …
+  SELECT question_id, tag FROM qa_question_tag WHERE question_id IN (1) ORDER BY tag
+  select uje1_0.id,uje1_0.class_name,uje1_0.college,uje1_0.created_at,uje1_0.display_name,uje1_0.email_ciph… WHERE uje1_0.id=?   ← 问题作者（findUser #1）
+  SELECT id, author_id, body, score, endorsed_by, created_at, updated_at FROM qa_answer WHERE question_id = 1 …
+  select uje1_0.id,… WHERE uje1_0.id=?   ← 回答 1 作者（findUser #2）
+  select uje1_0.id,… WHERE uje1_0.id=?   ← 回答 2 作者/认证者（findUser #3）
+  COMMIT
+  SET autocommit=1
+  SET SESSION TRANSACTION READ WRITE
+
+ [优化后 f814a14，16:09:58 UTC，9 条语句 / 业务 SELECT 4 条]
+  SET SESSION TRANSACTION READ ONLY
+  SET autocommit=0
+  SELECT id, author_id, course_id, title, body AS body, accepted_answer_id, score, answer_count, view_… FROM qa_question …
+  SELECT question_id, tag FROM qa_question_tag WHERE question_id IN (1) ORDER BY tag
+  SELECT id, author_id, body, score, endorsed_by, created_at, updated_at FROM qa_answer WHERE question_id = 1 …
+  select uje1_0.id,… WHERE uje1_0.id IN (?,?,?)   ← 问题作者 + 回答作者 + 认证者，一次批量（findUsers）
+  COMMIT
+  SET autocommit=1
+  SET SESSION TRANSACTION READ WRITE
+
+ 对照结论：问题、标签、回答 3 条 SELECT 不变；作者查询由 3 条逐条 SELECT（1 次问题作者 + 2 次回答作者）合并为 1 条 IN 批量查询，
+ 随回答数增长的 N+1 消失（回答数 n 时作者查询恒为 1 条；优化前为 1+n 次调用）。固定的 SET/COMMIT 语句 5 条不变。
+
+五、测量结果（详表见 A-4 优化前基线、A-7 优化后、A-8 重复采样；同一环境同一数据）
+ 平均响应时间（ms） 优化前 13.042 → 优化后 13.663 → 变化率 +4.8%
+ 数据库查询次数    优化前 11     → 优化后 9      → 变化率 -18.2%
+ 单次传输量（KB）   优化前 2.942  → 优化后 2.942  → 变化率 0%
+ 补充 28 次有效重复采样：优化前均值 12.085 ms（中位 11.543，σ 1.878）→ 优化后均值 10.425 ms（中位 10.466，σ 1.030），-1.66 ms（-13.7%）
+ 说明：按口径 3 次有效值的响应时间差（+0.6 ms）落在 3 次重复的波动范围内，不显著；28 次采样显示小幅下降。
+       可靠结论是数据库语句数 11→9（-18.2%），响应时间收益受本地单机 DB 往返占比小、样本波动大的限制。

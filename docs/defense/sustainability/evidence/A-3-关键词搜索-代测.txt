@@ -1,0 +1,38 @@
+======================================================
+scenario : 关键词搜索（GET /api/v1/search/questions?q=排序&page=1&size=20，统一环境代测）
+url      : http://localhost:8080/api/v1/search/questions?q=%E6%8E%92%E5%BA%8F&page=1&size=20
+date     : 2027-01-01 00:09:10 
+profile  : dev,demo (SPRING_PROFILES_ACTIVE)
+jar      : campus-overflow-before.jar sha256=34b32fa9baeda1e9
+git HEAD : 483bb61 (develop)
+jdk      : openjdk version "21.0.12.1" 2026-08-18 LTS
+host     : AMD Ryzen 9 7845HX (12C/24T) / 16 GB / 1 TB NVMe / Windows 11
+------------------------------------------------------
+mysql    : 8.0.46 (users=6, questions=20, answers=6)
+redis    : redis_version:8.12.2
+------------------------------------------------------
+warmup   : http=200 time_total=0.011390s size_download=857B  (discarded, not counted)
+------------------------------------------------------
+attempt1 : http=200 time_total=0.010995s (10.995 ms) size_download=857B (0.837 KB) db_before=8767 db_after=8777 db_queries=9
+attempt2 : http=200 time_total=0.009986s (9.986 ms) size_download=857B (0.837 KB) db_before=8778 db_after=8792 db_queries=13
+attempt3 : http=200 time_total=0.011652s (11.652 ms) size_download=857B (0.837 KB) db_before=8793 db_after=8803 db_queries=9
+attempt4 : http=200 time_total=0.011361s (11.361 ms) size_download=857B (0.837 KB) db_before=8804 db_after=8814 db_queries=9
+attempt5 : http=200 time_total=0.010636s (10.636 ms) size_download=857B (0.837 KB) db_before=8815 db_after=8825 db_queries=9
+attempt6 : http=200 time_total=0.009699s (9.699 ms) size_download=857B (0.837 KB) db_before=8826 db_after=8836 db_queries=9
+attempt7 : http=200 time_total=0.010878s (10.878 ms) size_download=857B (0.837 KB) db_before=8841 db_after=8851 db_queries=9
+attempt8 : http=200 time_total=0.011936s (11.936 ms) size_download=857B (0.837 KB) db_before=8852 db_after=8862 db_queries=9
+attempt9 : http=200 time_total=0.011056s (11.056 ms) size_download=857B (0.837 KB) db_before=8863 db_after=8873 db_queries=9
+attempt10: http=200 time_total=0.011315s (11.315 ms) size_download=857B (0.837 KB) db_before=8874 db_after=8884 db_queries=9
+attempt11: http=200 time_total=0.011762s (11.762 ms) size_download=857B (0.837 KB) db_before=8885 db_after=8895 db_queries=9
+attempt12: http=200 time_total=0.009586s (9.586 ms) size_download=857B (0.837 KB) db_before=8900 db_after=8910 db_queries=9
+------------------------------------------------------
+note     : 无干扰基线 db_queries=9（多次尝试中的稳定最小值）；差值比基线多 4 的尝试判定为发件箱中继（每 500ms 轮询一次：SET autocommit=0 / SELECT outbox_event / COMMIT / SET autocommit=1，共 4 条语句）插入测量窗口，多 1 的为其他定时任务单条语句插入，均作废重测；有效结果取前 3 次等于基线的尝试（多次尝试中的稳定最小值）；比它多 4 的尝试判定为发件箱中继（每 500ms 一次，4 条语句）插入窗口，作废重测
+valid    :
+  attempt1 : time_ms=10.995 size_kb=0.837 db_queries=9
+  attempt3 : time_ms=11.652 size_kb=0.837 db_queries=9
+  attempt4 : time_ms=11.361 size_kb=0.837 db_queries=9
+average  : time_ms=11.336  size_kb=0.837  db_queries=9  (有效 3 次；共尝试 12 次)
+discard  :
+  attempt2 : time_ms=9.986 size_kb=0.837 db_queries=13 (作废：+4)
+result   : 平均响应时间(ms)=11.336 | 数据库查询次数=9 | 单次传输量(KB)=0.837
+
