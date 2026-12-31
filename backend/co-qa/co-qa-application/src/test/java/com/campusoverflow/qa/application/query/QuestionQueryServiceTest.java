@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -126,9 +127,8 @@ class QuestionQueryServiceTest {
     @Test
     void detailForAnonymousVisitorSkipsVoteLookupAndGrantsNoPermissions() {
         when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, null)));
-        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.of(user(AUTHOR_ID, "张三", Role.STUDENT)));
+        when(identity.findUsers(any())).thenReturn(Map.of(AUTHOR_ID, user(AUTHOR_ID, "张三", Role.STUDENT)));
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of(answerRow(50L, 8L, null)));
-        when(identity.findUser(8L)).thenReturn(Optional.empty());
         when(renderer.toSafeHtml(any())).thenReturn("<p>safe</p>");
 
         QuestionDetailView view = service.detail(QUESTION_ID, null);
@@ -152,9 +152,19 @@ class QuestionQueryServiceTest {
         Actor author = new Actor(AUTHOR_ID, "张三", Role.STUDENT);
         when(readModel.findQuestion(QUESTION_ID))
                 .thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, 50L)));
-        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.of(user(AUTHOR_ID, "张三", Role.STUDENT)));
-        when(identity.findUser(8L)).thenReturn(Optional.of(user(8L, "李四", Role.TEACHER)));
-        when(identity.findUser(9L)).thenReturn(Optional.of(user(9L, "王老师", Role.TEACHER)));
+        when(identity.findUsers(any())).thenAnswer(inv -> {
+            java.util.Map<Long, UserSummary> all = Map.of(
+                    AUTHOR_ID, user(AUTHOR_ID, "张三", Role.STUDENT),
+                    8L, user(8L, "李四", Role.TEACHER),
+                    9L, user(9L, "王老师", Role.TEACHER));
+            java.util.Map<Long, UserSummary> hit = new java.util.HashMap<>();
+            for (Object id : (java.util.Collection<?>) inv.getArgument(0)) {
+                if (all.containsKey(id)) {
+                    hit.put((Long) id, all.get(id));
+                }
+            }
+            return hit;
+        });
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of(answerRow(50L, 8L, 9L)));
         when(readModel.findMyVotes(AUTHOR_ID, QUESTION_ID, List.of(50L)))
                 .thenReturn(Map.of("QUESTION:10", 1, "ANSWER:50", -1));
@@ -174,10 +184,33 @@ class QuestionQueryServiceTest {
     }
 
     @Test
+    void detailLooksUpAllAuthorsInOneBatch() {
+        when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, 50L)));
+        when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of(answerRow(50L, 8L, 9L), answerRow(51L, 8L, null)));
+        when(identity.findUsers(any())).thenReturn(Map.of(
+                AUTHOR_ID, user(AUTHOR_ID, "张三", Role.STUDENT),
+                8L, user(8L, "李四", Role.TEACHER),
+                9L, user(9L, "王老师", Role.TEACHER)));
+        when(renderer.toSafeHtml(any())).thenReturn("<p>safe</p>");
+
+        QuestionDetailView view = service.detail(QUESTION_ID, null);
+
+        // 问题作者、回答作者、认证者共 3 个 ID 一次查回，不再逐条 findUser
+        verify(identity, times(1)).findUsers(org.mockito.ArgumentMatchers.argThat(
+                ids -> ids.size() == 3 && ids.containsAll(List.of(AUTHOR_ID, 8L, 9L))));
+        verify(identity, never()).findUser(anyLong());
+        assertThat(view.author().displayName()).isEqualTo("张三");
+        assertThat(view.answers()).extracting(AnswerView::author).extracting(AuthorView::displayName)
+                .containsExactly("李四", "李四");
+        assertThat(view.answers().get(0).endorsedBy().displayName()).isEqualTo("王老师");
+        assertThat(view.answers().get(1).endorsedBy()).isNull();
+    }
+
+    @Test
     void detailLetsTeacherAcceptOtherPeoplesQuestion() {
         Actor teacher = new Actor(99L, "李老师", Role.TEACHER);
         when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(questionRow(QUESTION_ID, AUTHOR_ID, null)));
-        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.empty());
+        when(identity.findUsers(any())).thenReturn(Map.of());
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of());
         when(readModel.findMyVotes(99L, QUESTION_ID, List.of())).thenReturn(Map.of());
         when(renderer.toSafeHtml(any())).thenReturn("html");
@@ -194,7 +227,7 @@ class QuestionQueryServiceTest {
         QuestionRow row = new QuestionRow(QUESTION_ID, AUTHOR_ID, null, "标题", "正文", List.of(), null,
                 0, 0, 0, NOW, NOW);
         when(readModel.findQuestion(QUESTION_ID)).thenReturn(Optional.of(row));
-        when(identity.findUser(AUTHOR_ID)).thenReturn(Optional.empty());
+        when(identity.findUsers(any())).thenReturn(Map.of());
         when(readModel.findAnswers(QUESTION_ID)).thenReturn(List.of());
         when(renderer.toSafeHtml(any())).thenReturn("html");
 
