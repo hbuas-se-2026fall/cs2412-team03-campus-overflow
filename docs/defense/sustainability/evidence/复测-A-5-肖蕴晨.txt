@@ -1,0 +1,37 @@
+======================================================
+scenario : 登录（演示账号 2023001 学生，POST /api/v1/auth/login）
+url      : http://localhost:8080/api/v1/auth/login
+date     : 2027-01-01 21:43:19 
+profile  : dev,demo (SPRING_PROFILES_ACTIVE)
+jar      : campus-overflow.jar sha256=unknown
+git HEAD : 8825cba
+method   : 每次尝试先 FLUSHDB，再 GET /api/v1/auth/csrf 取 X-XSRF-TOKEN（不计入测量），
+           然后只对 POST /api/v1/auth/login 取 time_total/size_download 与 Questions 差值
+------------------------------------------------------
+warmup   : http=200 time_total=0.188527s size_download=309B  (discarded, not counted)
+------------------------------------------------------
+attempt1 : http=200 time_total=0.079251s (79.251 ms) size_download=309B (0.302 KB) db_before=2846 db_after=2866 db_queries=19
+attempt2 : http=200 time_total=0.071913s (71.913 ms) size_download=309B (0.302 KB) db_before=2867 db_after=2887 db_queries=19
+attempt3 : http=200 time_total=0.070988s (70.988 ms) size_download=309B (0.302 KB) db_before=2888 db_after=2912 db_queries=23
+attempt4 : http=200 time_total=0.076606s (76.606 ms) size_download=309B (0.302 KB) db_before=2913 db_after=2933 db_queries=19
+attempt5 : http=200 time_total=0.072641s (72.641 ms) size_download=309B (0.302 KB) db_before=2934 db_after=2954 db_queries=19
+attempt6 : http=200 time_total=0.085815s (85.815 ms) size_download=309B (0.302 KB) db_before=2955 db_after=2975 db_queries=19
+attempt7 : http=200 time_total=0.084775s (84.775 ms) size_download=309B (0.302 KB) db_before=2976 db_after=3000 db_queries=23
+attempt8 : http=200 time_total=0.070490s (70.490 ms) size_download=309B (0.302 KB) db_before=3001 db_after=3021 db_queries=19
+attempt9 : http=200 time_total=0.081478s (81.478 ms) size_download=309B (0.302 KB) db_before=3022 db_after=3042 db_queries=19
+attempt10: http=200 time_total=0.091504s (91.504 ms) size_download=309B (0.302 KB) db_before=3043 db_after=3067 db_queries=23
+attempt11: http=200 time_total=0.077635s (77.635 ms) size_download=309B (0.302 KB) db_before=3068 db_after=3088 db_queries=19
+attempt12: http=200 time_total=0.081981s (81.981 ms) size_download=309B (0.302 KB) db_before=3089 db_after=3109 db_queries=19
+------------------------------------------------------
+note     : 无干扰基线 db_queries=19（多次尝试中的稳定最小值）；差值比基线大 4 的尝试为发件箱中继轮询（每 500ms 一次，4 条语句）插入窗口，更大的为其叠加，均作废重测
+valid    :
+  attempt1 : time_ms=79.251 size_kb=0.302 db_queries=19
+  attempt2 : time_ms=71.913 size_kb=0.302 db_queries=19
+  attempt4 : time_ms=76.606 size_kb=0.302 db_queries=19
+average  : time_ms=75.923  size_kb=0.302  db_queries=19  (有效 3 次；共尝试 12 次)
+discard  :
+  attempt3 : time_ms=70.988 size_kb=0.302 db_queries=23 (作废：+4)
+  attempt7 : time_ms=84.775 size_kb=0.302 db_queries=23 (作废：+4)
+  attempt10: time_ms=91.504 size_kb=0.302 db_queries=23 (作废：+4)
+result   : 平均响应时间(ms)=75.923 | 数据库查询次数=19 | 单次传输量(KB)=0.302
+
