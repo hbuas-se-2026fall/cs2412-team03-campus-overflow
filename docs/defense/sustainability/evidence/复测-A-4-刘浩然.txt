@@ -1,0 +1,38 @@
+======================================================
+scenario : 问题详情页（优化前基线）
+url      : http://localhost:8081/api/v1/questions/1
+date     : 2027-01-01 20:08:08 
+profile  : dev,demo (SPRING_PROFILES_ACTIVE)
+jar      : campus-overflow-before.jar sha256=3d5338d52b2ba3b9
+git HEAD : 483bb61
+jdk      : openjdk version "17.0.19" 2026-04-21
+host     : AMD Ryzen 9 7845HX (12C/24T) / 16 GB / 1 TB NVMe / Windows 11
+------------------------------------------------------
+mysql    : 8.0.46 (users=6, questions=20, answers=6)
+redis    : redis_version:5.0.14.1
+------------------------------------------------------
+warmup   : http=200 time_total=0.017673s size_download=3013B  (discarded, not counted)
+------------------------------------------------------
+attempt1 : http=200 time_total=0.017262s (17.262 ms) size_download=3013B (2.942 KB) db_before=160036 db_after=160052 db_queries=15
+attempt2 : http=200 time_total=0.017594s (17.594 ms) size_download=3013B (2.942 KB) db_before=160053 db_after=160065 db_queries=11
+attempt3 : http=200 time_total=0.017956s (17.956 ms) size_download=3013B (2.942 KB) db_before=160066 db_after=160078 db_queries=11
+attempt4 : http=200 time_total=0.017240s (17.240 ms) size_download=3013B (2.942 KB) db_before=160079 db_after=160091 db_queries=11
+attempt5 : http=200 time_total=0.016219s (16.219 ms) size_download=3013B (2.942 KB) db_before=160092 db_after=160104 db_queries=11
+attempt6 : http=200 time_total=0.016023s (16.023 ms) size_download=3013B (2.942 KB) db_before=160105 db_after=160117 db_queries=11
+attempt7 : http=200 time_total=0.015277s (15.277 ms) size_download=3013B (2.942 KB) db_before=160118 db_after=160130 db_queries=11
+attempt8 : http=200 time_total=0.013708s (13.708 ms) size_download=3013B (2.942 KB) db_before=160131 db_after=160143 db_queries=11
+attempt9 : http=200 time_total=0.014950s (14.950 ms) size_download=3013B (2.942 KB) db_before=160144 db_after=160156 db_queries=11
+attempt10: http=200 time_total=0.019260s (19.260 ms) size_download=3013B (2.942 KB) db_before=160157 db_after=160169 db_queries=11
+attempt11: http=200 time_total=0.014312s (14.312 ms) size_download=3013B (2.942 KB) db_before=160170 db_after=160182 db_queries=11
+attempt12: http=200 time_total=0.013417s (13.417 ms) size_download=3013B (2.942 KB) db_before=160183 db_after=160195 db_queries=11
+------------------------------------------------------
+note     : 无干扰基线 db_queries=11（多次尝试中的稳定最小值）；比它多 4 的尝试判定为发件箱中继（每 500ms 一次，4 条语句）插入窗口，作废重测
+valid    :
+  attempt2 : time_ms=17.594 size_kb=2.942 db_queries=11
+  attempt3 : time_ms=17.956 size_kb=2.942 db_queries=11
+  attempt4 : time_ms=17.240 size_kb=2.942 db_queries=11
+average  : time_ms=17.597  size_kb=2.942  db_queries=11  (有效 3 次；共尝试 12 次)
+discard  :
+  attempt1 : time_ms=17.262 size_kb=2.942 db_queries=15 (作废：+4)
+result   : 平均响应时间(ms)=17.597 | 数据库查询次数=11 | 单次传输量(KB)=2.942
+
