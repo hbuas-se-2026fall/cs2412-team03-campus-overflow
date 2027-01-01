@@ -1,0 +1,33 @@
+======================================================
+scenario : 登录（演示账号 2023001 学生，POST /api/v1/auth/login）
+url      : http://localhost:8080/api/v1/auth/login
+date     : 2027-01-01 00:09:21 
+profile  : dev,demo (SPRING_PROFILES_ACTIVE)
+jar      : campus-overflow-before.jar sha256=34b32fa9baeda1e9
+git HEAD : 483bb61 (develop)
+method   : 每次尝试先 FLUSHDB，再 GET /api/v1/auth/csrf 取 X-XSRF-TOKEN（不计入测量），
+           然后只对 POST /api/v1/auth/login 取 time_total/size_download 与 Questions 差值
+------------------------------------------------------
+warmup   : http=200 time_total=0.072525s size_download=309B  (discarded, not counted)
+------------------------------------------------------
+attempt1 : http=200 time_total=0.072108s (72.108 ms) size_download=309B (0.302 KB) db_before=9008 db_after=9028 db_queries=19
+attempt2 : http=200 time_total=0.068397s (68.397 ms) size_download=309B (0.302 KB) db_before=9033 db_after=9053 db_queries=19
+attempt3 : http=200 time_total=0.070543s (70.543 ms) size_download=309B (0.302 KB) db_before=9054 db_after=9074 db_queries=19
+attempt4 : http=200 time_total=0.070027s (70.027 ms) size_download=309B (0.302 KB) db_before=9075 db_after=9099 db_queries=23
+attempt5 : http=200 time_total=0.073316s (73.316 ms) size_download=309B (0.302 KB) db_before=9100 db_after=9120 db_queries=19
+attempt6 : http=200 time_total=0.073605s (73.605 ms) size_download=309B (0.302 KB) db_before=9121 db_after=9141 db_queries=19
+attempt7 : http=200 time_total=0.070873s (70.873 ms) size_download=309B (0.302 KB) db_before=9146 db_after=9166 db_queries=19
+attempt8 : http=200 time_total=0.071474s (71.474 ms) size_download=309B (0.302 KB) db_before=9167 db_after=9187 db_queries=19
+attempt9 : http=200 time_total=0.078678s (78.678 ms) size_download=309B (0.302 KB) db_before=9192 db_after=9212 db_queries=19
+attempt10: http=200 time_total=0.068579s (68.579 ms) size_download=309B (0.302 KB) db_before=9213 db_after=9233 db_queries=19
+------------------------------------------------------
+note     : 无干扰基线 db_queries=19（多次尝试中的稳定最小值）；差值比基线多 4 的尝试判定为发件箱中继（每 500ms 轮询一次：SET autocommit=0 / SELECT outbox_event / COMMIT / SET autocommit=1，共 4 条语句）插入测量窗口，多 1 的为其他定时任务单条语句插入，均作废重测；有效结果取前 3 次等于基线的尝试（多次尝试中的稳定最小值）；差值比基线大 4 的尝试为发件箱中继轮询（每 500ms 一次，4 条语句）插入窗口，更大的为其叠加，均作废重测
+valid    :
+  attempt1 : time_ms=72.108 size_kb=0.302 db_queries=19
+  attempt2 : time_ms=68.397 size_kb=0.302 db_queries=19
+  attempt3 : time_ms=70.543 size_kb=0.302 db_queries=19
+average  : time_ms=70.349  size_kb=0.302  db_queries=19  (有效 3 次；共尝试 10 次)
+discard  :
+  attempt4 : time_ms=70.027 size_kb=0.302 db_queries=23 (作废：+4)
+result   : 平均响应时间(ms)=70.349 | 数据库查询次数=19 | 单次传输量(KB)=0.302
+

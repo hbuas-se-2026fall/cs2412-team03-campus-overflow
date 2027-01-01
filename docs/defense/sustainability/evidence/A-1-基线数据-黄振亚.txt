@@ -1,0 +1,41 @@
+======================================================
+证据编号 : A-1
+用途     : 第3章 表3「数据库与数据量」、3.1 测量环境 —— 统一基线数据（demo 种子）计数
+采集时间 : 2027-01-01 00:00 ~ 00:10 (GMT+8)
+采集人   : 黄振亚（统一环境）
+环境     : Windows 11 / AMD Ryzen 9 7845HX (12 核 24 线程) / 16 GB / 1 TB NVMe
+           JDK 21.0.12.1 / Spring Boot 单实例 8080（SPRING_PROFILES_ACTIVE=dev,demo）
+           MySQL 8.0.46（127.0.0.1:3306，库 campus_overflow，用户 campus）
+           Redis 8.12.2（127.0.0.1:6379）
+后端制品 : campus-overflow-before.jar sha256=34b32fa9baeda1e9…（develop 483bb61 构建）
+启动命令 : SPRING_PROFILES_ACTIVE=dev,demo java -jar campus-overflow-before.jar
+------------------------------------------------------
+一、种子灌入日志（首次启动：Flyway 建表 + DemoDataSeeder 自动灌入）
+2027-01-01T00:00:39.160+08:00  INFO 83780 --- [campus-overflow] [main] c.c.bootstrap.demo.DemoDataSeeder : 演示数据初始化完成：20 个问题 / 5 个标签，管理员 admin01、教师 T2001、助教 TA3001、学生 2023001-2023003，密码 Campus2026
+
+说明：种子只在 demo profile 生效（@Profile("demo")），重复启动幂等（按管理员账号判空后不再插入）。
+优化后制品重启（00:06）再次查计数，结果与下表完全一致。
+
+二、SELECT COUNT(*) 原始输出（mysql -ucampus -pcampus_dev_pwd campus_overflow，2027-01-01 00:10）
+表                    行数
+id_course             1
+id_user               6
+id_course_member      5
+qa_question           20
+qa_answer             6
+qa_tag                5
+qa_question_tag       27
+qa_comment            2
+qa_vote               7
+rep_bounty            2
+flyway_schema_history 5
+
+三、有回答的问题（决定详情页固定取样对象）
+qa_question.id=1  红黑树插入新节点后为什么必须旋转？   回答 2 条（含代码块、采纳、教师认证）
+qa_question.id=3  MySQL 的 ngram 全文索引是如何支持中文检索的？ 回答 2 条
+qa_question.id=2  Spring Boot 中 @Transactional 为什么在同类方法调用时会失效？ 回答 1 条
+qa_question.id=20 课程项目的写接口如何保证幂等？              回答 1 条
+（其余 16 个问题 0 条回答）
+
+四、结论（填入表 3）
+MySQL 8.0.46；1 门课程，用户 6 人，问题 20 条，回答 6 条（另：标签 5 个、问题-标签关联 27 条、评论 2 条、投票 7 次、悬赏 2 笔）。

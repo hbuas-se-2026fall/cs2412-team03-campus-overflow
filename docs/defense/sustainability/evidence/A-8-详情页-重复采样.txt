@@ -1,0 +1,34 @@
+======================================================
+scenario : 问题详情页·优化后（commit f814a14，PR #237）（稳健性检验，重复采样）
+url      : http://localhost:8080/api/v1/questions/1
+date     : 2027-01-01 00:08:10 
+jar      : campus-overflow-after.jar sha256=e3b2cdc4d5d3b06b
+method   : 预热 3 次不计；随后连续 N 次，每次前后用同一连接读 SHOW GLOBAL STATUS LIKE 'Questions'，db_queries=后-前-1
+N        : 30
+------------------------------------------------------
+采样分布 : 按 db_queries 分组 -> db_queries=9: 28 次, db_queries=13: 2 次
+有效样本 : db_queries=9（无定时任务插入） n=28
+  平均   : 10.425 ms
+  中位数 : 10.466 ms
+  标准差 : 1.030 ms
+  最小~最大 : 8.642 ~ 13.079 ms
+  传输量 : 3013 B
+剔除样本 : db_queries=13: 2 次（定时任务插入语句），均值 10.773 ms
+
+======================================================
+scenario : 问题详情页·优化前基线（develop 483bb61）（稳健性检验，重复采样）
+url      : http://localhost:8080/api/v1/questions/1
+date     : 2027-01-01 00:08:40 
+jar      : campus-overflow-before.jar sha256=34b32fa9baeda1e9
+method   : 预热 3 次不计；随后连续 N 次，每次前后用同一连接读 SHOW GLOBAL STATUS LIKE 'Questions'，db_queries=后-前-1
+N        : 30
+------------------------------------------------------
+采样分布 : 按 db_queries 分组 -> db_queries=11: 28 次, db_queries=15: 2 次
+有效样本 : db_queries=11（无定时任务插入） n=28
+  平均   : 12.085 ms
+  中位数 : 11.543 ms
+  标准差 : 1.878 ms
+  最小~最大 : 8.667 ~ 17.517 ms
+  传输量 : 3014 B
+剔除样本 : db_queries=15: 2 次（定时任务插入语句），均值 12.759 ms
+
