@@ -11,6 +11,7 @@ import com.campusoverflow.shared.page.PageRequest;
 import com.campusoverflow.shared.page.PageResult;
 import com.campusoverflow.shared.security.Actor;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,12 +97,22 @@ public class QuestionQueryService {
         // 2. 增加浏览量
         viewCounter.increment(questionId);
 
-        // 3. 查作者
-        UserSummary user = identity.findUser(row.authorId()).orElse(null);
-        AuthorView authorView = AuthorView.of(row.authorId(), user);
-
-        // 4. 查回答列表
+        // 3. 查回答列表
         List<AnswerRow> answerRows = readModel.findAnswers(questionId);
+
+        // 3.1 批量查作者：问题作者、每条回答的作者、认证者一次查回，避免逐条 findUser 的 N+1
+        Set<Long> authorIds = new LinkedHashSet<>();
+        authorIds.add(row.authorId());
+        for (AnswerRow ans : answerRows) {
+            authorIds.add(ans.authorId());
+            if (ans.endorsedBy() != null) {
+                authorIds.add(ans.endorsedBy());
+            }
+        }
+        Map<Long, UserSummary> users = identity.findUsers(authorIds);
+
+        // 3.2 组装问题作者
+        AuthorView authorView = AuthorView.of(row.authorId(), users.get(row.authorId()));
 
         // 5. 查投票状态（如果有用户登录）
         Map<String, Integer> myVotes = Collections.emptyMap();
@@ -113,13 +124,13 @@ public class QuestionQueryService {
 
         // 组装回答列表 (这里沿用之前的逻辑，用到了安全的 Renderer)
         List<AnswerView> answers = answerRows.stream().map(ans -> {
-            AuthorView ansAuthor = AuthorView.of(ans.authorId(), identity.findUser(ans.authorId()).orElse(null));
+            AuthorView ansAuthor = AuthorView.of(ans.authorId(), users.get(ans.authorId()));
             String bodyHtml = renderer.toSafeHtml(ans.body());
             boolean accepted = row.acceptedAnswerId() != null && row.acceptedAnswerId().equals(ans.id());
 
             AuthorView endorsedByView = null;
             if (ans.endorsedBy() != null) {
-                endorsedByView = AuthorView.of(ans.endorsedBy(), identity.findUser(ans.endorsedBy()).orElse(null));
+                endorsedByView = AuthorView.of(ans.endorsedBy(), users.get(ans.endorsedBy()));
             }
 
             int ansMyVote = finalMyVotes.getOrDefault("ANSWER:" + ans.id(), 0);
