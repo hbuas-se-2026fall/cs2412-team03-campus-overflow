@@ -1,0 +1,38 @@
+======================================================
+scenario : 关键词搜索（复测）
+url      : http://localhost:8081/api/v1/search/questions?q=%E6%8E%92%E5%BA%8F&page=1&size=20
+date     : 2027-01-01 14:25:03 
+profile  : dev,demo (SPRING_PROFILES_ACTIVE)
+jar      : unknown sha256=unknown
+git HEAD : unknown
+jdk      : openjdk version "17.0.19" 2026-04-21
+host     : AMD Ryzen 9 7845HX (12C/24T) / 16 GB / 1 TB NVMe / Windows 11
+------------------------------------------------------
+mysql    : 8.0.46 (users=6, questions=20, answers=6)
+redis    : redis_version:5.0.14.1
+------------------------------------------------------
+warmup   : http=200 time_total=0.029939s size_download=857B  (discarded, not counted)
+------------------------------------------------------
+attempt1 : http=200 time_total=0.014509s (14.509 ms) size_download=857B (0.837 KB) db_before=2204 db_after=2214 db_queries=9
+attempt2 : http=200 time_total=0.016934s (16.934 ms) size_download=857B (0.837 KB) db_before=2215 db_after=2225 db_queries=9
+attempt3 : http=200 time_total=0.016550s (16.550 ms) size_download=857B (0.837 KB) db_before=2226 db_after=2236 db_queries=9
+attempt4 : http=200 time_total=0.016603s (16.603 ms) size_download=857B (0.837 KB) db_before=2237 db_after=2247 db_queries=9
+attempt5 : http=200 time_total=0.016993s (16.993 ms) size_download=857B (0.837 KB) db_before=2248 db_after=2258 db_queries=9
+attempt6 : http=200 time_total=0.014169s (14.169 ms) size_download=857B (0.837 KB) db_before=2259 db_after=2269 db_queries=9
+attempt7 : http=200 time_total=0.014923s (14.923 ms) size_download=857B (0.837 KB) db_before=2270 db_after=2280 db_queries=9
+attempt8 : http=200 time_total=0.019860s (19.860 ms) size_download=857B (0.837 KB) db_before=2281 db_after=2291 db_queries=9
+attempt9 : http=200 time_total=0.024565s (24.565 ms) size_download=857B (0.837 KB) db_before=2292 db_after=2302 db_queries=9
+attempt10: http=200 time_total=0.033985s (33.985 ms) size_download=857B (0.837 KB) db_before=2303 db_after=2317 db_queries=13
+attempt11: http=200 time_total=0.014578s (14.578 ms) size_download=857B (0.837 KB) db_before=2318 db_after=2328 db_queries=9
+attempt12: http=200 time_total=0.014926s (14.926 ms) size_download=857B (0.837 KB) db_before=2329 db_after=2339 db_queries=9
+------------------------------------------------------
+note     : 无干扰基线 db_queries=9（多次尝试中的稳定最小值）；比它多 4 的尝试判定为发件箱中继（每 500ms 一次，4 条语句）插入窗口，作废重测
+valid    :
+  attempt1 : time_ms=14.509 size_kb=0.837 db_queries=9
+  attempt2 : time_ms=16.934 size_kb=0.837 db_queries=9
+  attempt3 : time_ms=16.550 size_kb=0.837 db_queries=9
+average  : time_ms=15.998  size_kb=0.837  db_queries=9  (有效 3 次；共尝试 12 次)
+discard  :
+  attempt10: time_ms=33.985 size_kb=0.837 db_queries=13 (作废：+4)
+result   : 平均响应时间(ms)=15.998 | 数据库查询次数=9 | 单次传输量(KB)=0.837
+
